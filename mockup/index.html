@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprintapp Mockup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700;800&display=swap">
+<style>
+/* Layout: Handy-Rahmen mittig, Tabbar unten, sieben Screens. Dunkle Bahn, Startschuss-Gelb als Akzent, Cyan fuer Ziel. */
+:root{--bg:#0e1420;--panel:#172033;--panel2:#1f2b42;--line:#2c3a56;--text:#eef2fa;--muted:#8d9bb8;--go:#ffb400;--finish:#35d0e6;--ok:#4fd18b;--bad:#ff6b6b;
+--display:'Barlow Condensed','Arial Narrow',sans-serif;--body:'Barlow',system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#080c14;color:var(--text);font:15px/1.4 var(--body);display:flex;align-items:center;justify-content:center;padding:12px}
+.phone{width:100%;max-width:400px;height:min(820px,100%);background:var(--bg);border-radius:34px;border:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;position:relative}
+.top{padding:16px 18px 8px;display:flex;align-items:center;justify-content:space-between}
+.logo{font:800 22px var(--display);letter-spacing:.06em;text-transform:uppercase}
+.logo b{color:var(--go)}
+.chip{font-size:12px;padding:4px 10px;border-radius:99px;background:var(--panel2);color:var(--muted);display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.chip.on{background:var(--go);color:#1a1200;font-weight:600}
+.chip.fin{background:rgba(53,208,230,.15);color:var(--finish)}
+.chip.ok{background:rgba(79,209,139,.15);color:var(--ok)}
+main{flex:1;overflow-y:auto;padding:6px 18px 18px;display:none}
+main.show{display:block}
+h1{font:800 34px/1 var(--display);text-transform:uppercase;margin:8px 0 4px}
+h2{font:700 13px var(--body);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:20px 0 8px}
+p.sub{color:var(--muted);margin-bottom:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.grow{flex:1;min-width:0}
+input{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:14px;font:600 18px var(--display);letter-spacing:.12em;text-transform:uppercase}
+input:focus,button:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+button{font:600 15px var(--body);border:0;border-radius:12px;padding:13px 16px;cursor:pointer;background:var(--panel2);color:var(--text)}
+button.pri{background:var(--go);color:#1a1200}
+button.full{width:100%}
+button.ghost{background:transparent;color:var(--muted)}
+.seg{display:flex;gap:6px;margin-bottom:12px}
+.seg button{flex:1;padding:10px 4px;font-size:14px}
+.seg button.on{background:var(--go);color:#1a1200}
+.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:700 15px var(--display);color:#0e1420;flex:none}
+.big{font:800 64px/1 var(--display);font-variant-numeric:tabular-nums}
+.t{font:700 22px var(--display);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted);font-size:13px}
+.stage{height:230px;border-radius:20px;display:grid;place-items:center;text-align:center;background:var(--panel);border:1px solid var(--line);margin:10px 0}
+.stage .word{font:800 44px/1 var(--display);text-transform:uppercase}
+.cam{height:260px;border-radius:20px;position:relative;overflow:hidden;background:linear-gradient(180deg,#1b2a40,#101826 60%,#2a2f3a);border:1px solid var(--line);margin:10px 0}
+.cam .line{position:absolute;left:50%;top:0;bottom:0;width:3px;background:var(--finish);box-shadow:0 0 18px var(--finish)}
+.cam .lane{position:absolute;left:0;right:0;bottom:36px;height:2px;background:repeating-linear-gradient(90deg,#fff3 0 14px,transparent 14px 28px)}
+.cam .runner{position:absolute;bottom:40px;left:8%;width:22px;height:70px;background:#ff9d57;border-radius:11px 11px 4px 4px;}
+.cam .tag{position:absolute;top:10px;left:10px}
+.bars .b{display:grid;grid-template-columns:70px 1fr 56px;gap:10px;align-items:center;margin:8px 0}
+.bars .track{height:12px;background:var(--panel2);border-radius:6px;overflow:hidden}
+.bars .fill{height:100%;background:var(--go);border-radius:6px}
+.days{display:flex;gap:6px;align-items:flex-end;height:80px}
+.days div{flex:1;background:var(--finish);border-radius:4px 4px 0 0;opacity:.85;position:relative}
+.days span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:11px;color:var(--muted)}
+.tabs{display:flex;border-top:1px solid var(--line);background:var(--panel)}
+.tabs button{flex:1;border-radius:0;background:none;color:var(--muted);font-size:12px;padding:11px 2px;display:flex;flex-direction:column;gap:3px;align-items:center}
+.tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabs button.on{color:var(--go)}
+.assign{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.assign button{padding:7px 12px;font-size:13px;border-radius:99px}
+.assign button.on{background:var(--go);color:#1a1200}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:8px 4px;text-align:left;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500;font-size:12px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:12px;color:var(--muted);text-align:center;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="phone">
+ <div class="top"><div class="logo">Sprint<b>app</b></div><span class="chip" id="who">nicht angemeldet</span></div>
+
+ <main id="v-login" class="show">
+  <h1>Bereit?</h1>
+  <p class="sub">Anmelden und Registrieren funktionieren nur mit einem persönlichen Key. Den bekommst du von deiner Gruppe.</p>
+  <div class="seg"><button class="on" id="m-in">Einloggen</button><button id="m-reg">Registrieren</button></div>
+  <div class="card">
+   <label class="muted" for="key">Dein Key</label>
+   <input id="key" value="SPR-4K9X-2M7Q" autocomplete="off">
+   <div id="regname" style="display:none;margin-top:10px"><label class="muted" for="name">Anzeigename</label><input id="name" value="Louis" style="font-family:var(--body);letter-spacing:0;text-transform:none;font-size:16px;font-weight:500"></div>
+  </div>
+  <button class="pri full" id="go-login">Einloggen</button>
+  <p class="note">Mockup: Der Key ist vorausgefüllt.</p>
+ </main>
+
+ <main id="v-group">
+  <h1>Dienstagsläufer</h1>
+  <p class="sub">5 Mitglieder · Invite-Key <b style="color:var(--go)">GRP-7QX2</b></p>
+  <div class="card">
+   <h2 style="margin-top:0">Mitglieder</h2>
+   <div class="row" style="margin:8px 0"><div class="av" style="background:#ffb400">L</div><div class="grow">Louis <span class="muted">· Admin</span></div><span class="t">11,84</span></div>
+   <div class="row" style="margin:8px 0"><div class="av" style="background:#35d0e6">M</div><div class="grow">Max</div><span class="t">12,10</span></div>
+   <div class="row" style="margin:8px 0"><div class="av" style="background:#ff8fa3">J</div><div class="grow">Jana</div><span class="t">12,47</span></div>
+   <div class="row" style="margin:8px 0"><div class="av" style="background:#4fd18b">T</div><div class="grow">Tom</div><span class="t">12,93</span></div>
+   <div class="row" style="margin:8px 0"><div class="av" style="background:#b69cff">S</div><div class="grow">Sam</div><span class="t">13,30</span></div>
+   <p class="muted">Bestzeiten über 100 m</p>
+  </div>
+  <button class="pri full" data-go="session">Neue Session starten</button>
+  <button class="ghost full" style="margin-top:8px">Freund per Key einladen</button>
+  <h2>Gruppen</h2>
+  <div class="card row"><span>Dienstagsläufer</span><span class="chip on">aktiv</span></div>
+  <div class="card row"><span>Uni Sprint AG</span><span class="chip">3 Mitglieder</span></div>
+  <button class="full" style="margin-top:2px">+ Neue Gruppe</button>
+ </main>
+
+ <main id="v-session">
+  <h1>Neue Session</h1>
+  <p class="sub">Zwei Handys, eine Zeit. Wähle die Rolle dieses Handys.</p>
+  <div class="card">
+   <div class="row"><div><b>Sportplatz Nord</b><div class="muted">So, 6. Dez. · 14:20</div></div>
+   <span class="chip"><span id="wx">☀ 11 °C · Wind 14 km/h · trocken</span></span></div>
+   <div class="muted" style="margin-top:8px">Wetter und Standort werden automatisch zur Session gespeichert.</div>
+  </div>
+  <h2>Sprintform</h2>
+  <div class="seg" id="forms"><button>30 m</button><button class="on">60 m</button><button>100 m</button><button>Fliegend</button></div>
+  <h2>Dieses Handy ist</h2>
+  <button class="pri full" data-go="start">Startgerät · Kommando und Schuss</button>
+  <button class="full" style="margin-top:8px;background:rgba(53,208,230,.15);color:var(--finish)" data-go="goal">Zielgerät · filmt die Ziellinie</button>
+  <div class="card" style="margin-top:14px"><div class="row"><span>Sync-Code für das zweite Handy</span><b class="t" style="color:var(--go)">4 8 2 7</b></div></div>
+ </main>
+
+ <main id="v-start">
+  <div class="row"><h1>Startgerät</h1><span class="chip ok">● Ziel verbunden</span></div>
+  <p class="sub">60 m · Abweichung zwischen Handys ±3 ms · Lautstärke prüfen</p>
+  <div class="stage" id="stage"><div><div class="word" style="color:var(--muted)">Bereit</div><div class="muted" style="margin-top:6px">Läufer in den Startblock</div></div></div>
+  <button class="pri full" id="fire" style="font-size:18px;padding:18px">Kommando starten</button>
+  <p class="note">Ablauf: „On your marks“ · „Set“ · zufällige Pause 1,5 bis 3 s · Schuss</p>
+ </main>
+
+ <main id="v-goal">
+  <div class="row"><h1>Zielgerät</h1><span class="chip ok">● Start verbunden</span></div>
+  <p class="sub">Handy quer an die Ziellinie stellen. Die Zeit läuft ab dem Schuss.</p>
+  <div class="cam"><div class="tag chip fin" id="camstate">● Wartet auf Schuss</div><div class="lane"></div><div class="line"></div><div class="runner" id="runner"></div></div>
+  <div class="card row"><span class="muted">Gemessene Zeit</span><span class="big" id="clock" style="font-size:44px">0,00</span></div>
+  <button class="full" id="simulate">Mockup: Lauf simulieren</button>
+  <button class="pri full" id="toassign" style="margin-top:8px;display:none" data-go="assign">Zeiten zuweisen</button>
+ </main>
+
+ <main id="v-assign">
+  <h1>Zeiten zuweisen</h1>
+  <p class="sub">Session Sportplatz Nord · 60 m · 4 Läufe automatisch gemessen</p>
+  <div id="runs"></div>
+  <button class="pri full" id="save">Session speichern</button>
+  <p class="note" id="savenote"></p>
+ </main>
+
+ <main id="v-stats">
+  <h1>Statistik</h1>
+  <p class="sub">Dienstagsläufer · alle Sessions</p>
+  <div class="seg" id="sf"><button class="on" data-f="60">60 m</button><button data-f="100">100 m</button><button data-f="30">30 m</button></div>
+  <div class="card bars" id="bars"></div>
+  <h2>Sprints pro Tag</h2>
+  <div class="card" style="padding-bottom:30px"><div class="days">
+   <div style="height:30%"><span>Mo</span></div><div style="height:90%"><span>Di</span></div><div style="height:15%"><span>Mi</span></div><div style="height:50%"><span>Do</span></div><div style="height:10%"><span>Fr</span></div><div style="height:100%"><span>Sa</span></div><div style="height:65%"><span>So</span></div></div></div>
+  <h2>Bedingungen</h2>
+  <div class="card">
+   <table><tr><th>Wetter</th><th class="n">Ø Zeit</th><th class="n">Läufe</th></tr>
+   <tr><td>☀ trocken, 15 °C+</td><td class="n">12,31</td><td class="n">22</td></tr>
+   <tr><td>☁ trocken, unter 10 °C</td><td class="n">12,58</td><td class="n">17</td></tr>
+   <tr><td>🌧 nass</td><td class="n">12,96</td><td class="n">6</td></tr>
+   <tr><td>💨 Gegenwind über 20 km/h</td><td class="n">12,84</td><td class="n">5</td></tr></table>
+  </div>
+ </main>
+
+ <main id="v-hist">
+  <h1>Sessions</h1>
+  <p class="sub">12 Sessions · 58 Sprints</p>
+  <div class="card"><div class="row"><b>So, 6. Dez.</b><span class="chip">☀ 11 °C · 14 km/h</span></div><div class="muted">Sportplatz Nord · 4 Sprints · 60 m</div><div class="row" style="margin-top:8px"><span class="muted">Bestzeit</span><span class="t" style="color:var(--go)">7,92 Louis</span></div></div>
+  <div class="card"><div class="row"><b>Sa, 29. Nov.</b><span class="chip">☁ 6 °C · 22 km/h</span></div><div class="muted">Stadion Süd · 9 Sprints · 100 m</div><div class="row" style="margin-top:8px"><span class="muted">Bestzeit</span><span class="t" style="color:var(--go)">11,84 Louis</span></div></div>
+  <div class="card"><div class="row"><b>Di, 25. Nov.</b><span class="chip">🌧 4 °C · 9 km/h</span></div><div class="muted">Sportplatz Nord · 6 Sprints · 30 m</div><div class="row" style="margin-top:8px"><span class="muted">Bestzeit</span><span class="t" style="color:var(--go)">4,31 Jana</span></div></div>
+  <div class="card"><div class="row"><b>Di, 18. Nov.</b><span class="chip">☀ 13 °C · 8 km/h</span></div><div class="muted">Sportplatz Nord · 11 Sprints · 60 m</div><div class="row" style="margin-top:8px"><span class="muted">Bestzeit</span><span class="t" style="color:var(--go)">7,88 Max</span></div></div>
+ </main>
+
+ <nav class="tabs" id="tabs" style="display:none">
+  <button data-go="group"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><circle cx="17" cy="9" r="2.5"/></svg>Gruppe</button>
+  <button data-go="session"><svg viewBox="0 0 24 24"><path d="M5 4v17M5 5h12l-2 4 2 4H5"/></svg>Sprint</button>
+  <button data-go="stats"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Statistik</button>
+  <button data-go="hist"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Sessions</button>
+ </nav>
+</div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+function go(v){
+  $$('main').forEach(m=>m.classList.toggle('show',m.id==='v-'+v));
+  const tab={group:'group',session:'session',start:'session',goal:'session',assign:'session',stats:'stats',hist:'hist'}[v];
+  $$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.go===tab));
+  $('#tabs').style.display=v==='login'?'none':'flex';
+  if(v==='stats')bars();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
+// Login
+let reg=false;
+function mode(r){reg=r;$('#m-in').classList.toggle('on',!r);$('#m-reg').classList.toggle('on',r);$('#regname').style.display=r?'block':'none';$('#go-login').textContent=r?'Mit Key registrieren':'Einloggen'}
+$('#m-in').onclick=()=>mode(false);$('#m-reg').onclick=()=>mode(true);
+$('#go-login').onclick=()=>{$('#who').textContent='Louis';$('#who').classList.add('on');go('group')};
+// Sprintform
+$('#forms').onclick=e=>{if(e.target.tagName==='BUTTON'){$$('#forms button').forEach(b=>b.classList.remove('on'));e.target.classList.add('on')}};
+// Startkommando
+function beep(f,d){try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.value=.15;o.start();o.stop(c.currentTime+d)}catch(_){}}
+function word(t,c,s){$('#stage').innerHTML='<div><div class="word" style="color:'+c+'">'+t+'</div>'+(s?'<div class="muted" style="margin-top:6px">'+s+'</div>':'')+'</div>'}
+let seq=[];
+$('#fire').onclick=()=>{
+  seq.forEach(clearTimeout);const pause=1500+Math.random()*1500;
+  word('On your marks','var(--text)','Ansage läuft');beep(440,.2);
+  seq=[setTimeout(()=>{word('Set','var(--go)','Pause zufällig');beep(660,.2)},2200),
+  setTimeout(()=>{word('Peng!','var(--bad)','Startzeit an Zielgerät gesendet');beep(1200,.5)},2200+1400+pause),
+  setTimeout(()=>word('Bereit','var(--muted)','Nächster Lauf möglich'),2200+1400+pause+3200)];
+};
+// Zielgerät
+const runs=[{t:'8,12',u:null},{t:'7,92',u:null},{t:'8,57',u:null},{t:'9,03',u:null}];
+let raf;
+$('#simulate').onclick=()=>{
+  const r=$('#runner'),end=7.92;r.style.transition='none';r.style.left='8%';r.offsetWidth;
+  $('#camstate').textContent='● Läuft';$('#toassign').style.display='none';
+  const t0=performance.now();r.style.transition='left 1.6s cubic-bezier(.5,0,.9,.6)';r.style.left='62%';
+  cancelAnimationFrame(raf);
+  (function tick(){const s=(performance.now()-t0)/1000*5;if(s<end){$('#clock').textContent=s.toFixed(2).replace('.',',');raf=requestAnimationFrame(tick)}
+   else{$('#clock').textContent=end.toFixed(2).replace('.',',');$('#camstate').textContent='✓ Ziel erkannt';$('#toassign').style.display='block'}})();
+};
+// Zuweisen
+const users=['Louis','Max','Jana','Tom','Sam'];
+function renderRuns(){
+  $('#runs').innerHTML=runs.map((r,i)=>'<div class="card"><div class="row"><b>Lauf '+(i+1)+'</b><span class="t" style="color:var(--go)">'+r.t+' s</span></div><div class="assign">'+
+  users.map(u=>'<button data-i="'+i+'" data-u="'+u+'" class="'+(r.u===u?'on':'')+'">'+u+'</button>').join('')+'</div></div>').join('');
+}
+$('#runs').onclick=e=>{const b=e.target.closest('button[data-u]');if(!b)return;runs[b.dataset.i].u=b.dataset.u;renderRuns()};
+$('#save').onclick=()=>{const n=runs.filter(r=>r.u).length;$('#savenote').textContent=n+' von 4 Zeiten gespeichert · Wetter und Ort angehängt (Mockup)'};
+renderRuns();
+// Statistik
+const data={60:[['Louis',7.92],['Max',7.98],['Jana',8.31],['Tom',8.55],['Sam',8.90]],100:[['Louis',11.84],['Max',12.10],['Jana',12.47],['Tom',12.93],['Sam',13.30]],30:[['Jana',4.31],['Louis',4.35],['Max',4.40],['Tom',4.62],['Sam',4.80]]};
+let f=60;
+function bars(){const d=data[f],max=d[d.length-1][1]*1.02,min=d[0][1]*.8;
+  $('#bars').innerHTML='<h2 style="margin-top:0">Bestzeiten '+f+' m</h2>'+d.map((x,i)=>'<div class="b"><span>'+x[0]+'</span><div class="track"><div class="fill" style="width:'+(100-(x[1]-min)/(max-min)*70)+'%;'+(i?'background:var(--finish)':'')+'"></div></div><span class="t" style="font-size:18px">'+x[1].toFixed(2).replace('.',',')+'</span></div>').join('')}
+$('#sf').onclick=e=>{const b=e.target.closest('button');if(!b)return;f=b.dataset.f;$$('#sf button').forEach(x=>x.classList.toggle('on',x===b));bars()};
+bars();
+</script>
+</body>
+</html>
