@@ -34,9 +34,51 @@ button{font:600 15px var(--body);border:0;border-radius:12px;padding:13px 16px;c
 button.pri{background:var(--go);color:#1a1200}
 button.full{width:100%}
 button.ghost{background:transparent;color:var(--muted)}
+button:disabled,button.pri:disabled{background:var(--panel2);color:var(--muted);cursor:not-allowed}
 .seg{display:flex;gap:6px;margin-bottom:12px}
 .seg button{flex:1;padding:10px 4px;font-size:14px}
 .seg button.on{background:var(--go);color:#1a1200}
+.sl{margin-bottom:16px}
+.sl:last-child{margin-bottom:0}
+.sl label{font-size:14px}
+.sl .val{font:700 18px var(--display);color:var(--go);font-variant-numeric:tabular-nums}
+.sl .hint{font-size:12px;color:var(--muted);margin-top:6px}
+#forms{flex-wrap:wrap}
+#forms button{min-width:64px}
+.seg button.edit{flex:0 0 46px;min-width:0;padding:10px 0}
+.seg button.edit svg{width:19px;height:19px;display:block;margin:0 auto;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.seg button.edit.on{background:var(--go);color:#1a1200}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips span{display:inline-flex;align-items:center;gap:8px;padding:7px 8px 7px 12px;border-radius:99px;background:var(--panel2);font-size:14px}
+.chips button{padding:0;width:22px;height:22px;border-radius:50%;background:var(--line);color:var(--text);font:600 14px/1 var(--body);display:grid;place-items:center}
+.addrow{display:flex;gap:8px;align-items:center;margin-top:12px}
+.addrow .field{position:relative;flex:1;min-width:0}
+.addrow input{padding:14px 32px 14px 16px;letter-spacing:.04em}
+.addrow .unit{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+.addrow button{flex:none;width:auto;padding:14px 18px}
+.step{display:flex;gap:8px;align-items:center;margin-top:8px}
+.step button{flex:none;width:48px;height:50px;padding:0;font:600 26px/1 var(--body);background:var(--panel2);color:var(--text);display:grid;place-items:center}
+.step button:active{background:var(--line)}
+.step .field{position:relative;flex:1;min-width:0}
+.step input{text-align:center;padding:14px 30px 14px 16px;letter-spacing:.04em}
+.step .unit{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+.dual{position:relative;height:30px;margin-top:10px}
+.dual .track{position:absolute;left:0;right:0;top:12px;height:6px;border-radius:3px;background:var(--panel2);border:1px solid var(--line)}
+.dual .fill{position:absolute;top:12px;height:6px;border-radius:3px;background:var(--go)}
+.dual input[type=range]{position:absolute;left:0;top:0;width:100%;height:30px;margin:0;pointer-events:none}
+.dual input[type=range]::-webkit-slider-runnable-track{background:transparent;border:0}
+.dual input[type=range]::-webkit-slider-thumb{pointer-events:auto;border:2px solid var(--bg)}
+.dual input[type=range]::-moz-range-track{background:transparent;border:0}
+.dual input[type=range]::-moz-range-thumb{pointer-events:auto;border:2px solid var(--bg)}
+.dual .ends{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);position:absolute;left:0;right:0;top:30px}
+.dual .ends .tweak{cursor:text;border-bottom:1px dotted transparent;padding-bottom:1px}
+.dual .ends .tweak:hover,.dual .ends .tweak:focus-visible{border-bottom-color:var(--muted);outline:none}
+.dual .ends .tweak input{width:48px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;color:var(--text);padding:1px 5px;font:600 11px var(--body);letter-spacing:0;text-transform:none;text-align:right}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;background:transparent;border:0;padding:0;height:28px;margin:4px 0 0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--panel2);border:1px solid var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:var(--go);border:0;cursor:pointer}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--panel2);border:1px solid var(--line)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--go);border:0;cursor:pointer}
 .av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:700 15px var(--display);color:#0e1420;flex:none}
 .big{font:800 64px/1 var(--display);font-variant-numeric:tabular-nums}
 .t{font:700 22px var(--display);font-variant-numeric:tabular-nums}
@@ -107,14 +149,21 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 
  <main id="v-session">
   <h1>Neue Session</h1>
-  <p class="sub">Zwei Handys, eine Zeit. Wähle die Rolle dieses Handys.</p>
   <div class="card">
    <div class="row"><div><b>Sportplatz Nord</b><div class="muted">So, 6. Dez. · 14:20</div></div>
    <span class="chip"><span id="wx">☀ 11 °C · Wind 14 km/h · trocken</span></span></div>
    <div class="muted" style="margin-top:8px">Wetter und Standort werden automatisch zur Session gespeichert.</div>
   </div>
   <h2>Sprintform</h2>
-  <div class="seg" id="forms"><button>30 m</button><button class="on">60 m</button><button>100 m</button><button>Fliegend</button></div>
+  <div class="seg" id="forms"></div>
+  <div class="card" id="formedit" style="display:none">
+   <div class="chips" id="formlist"></div>
+   <div class="addrow">
+    <div class="field"><input type="text" inputmode="decimal" id="newform" placeholder="neue Distanz"><span class="unit">m</span></div>
+    <button type="button" class="pri" id="addform">Hinzufügen</button>
+   </div>
+   <div class="hint" id="formhint">Über das × entfernst du eine Distanz.</div>
+  </div>
   <h2>Dieses Handy ist</h2>
   <button class="pri full" data-go="start">Startgerät · Kommando und Schuss</button>
   <button class="full" style="margin-top:8px;background:rgba(53,208,230,.15);color:var(--finish)" data-go="goal">Zielgerät · filmt die Ziellinie</button>
@@ -122,15 +171,45 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
  </main>
 
  <main id="v-start">
-  <div class="row"><h1>Startgerät</h1><span class="chip ok">● Ziel verbunden</span></div>
-  <p class="sub">60 m · Abweichung zwischen Handys ±3 ms · Lautstärke prüfen</p>
+  <div class="row"><h1>Startgerät</h1><span class="chip" id="linkchip"></span></div>
+  <p class="sub" id="startsub">60 m</p>
   <div class="stage" id="stage"><div><div class="word" style="color:var(--muted)">Bereit</div><div class="muted" style="margin-top:6px">Läufer in den Startblock</div></div></div>
   <button class="pri full" id="fire" style="font-size:18px;padding:18px">Kommando starten</button>
-  <p class="note">Ablauf: „On your marks“ · „Set“ · zufällige Pause 1,5 bis 3 s · Schuss</p>
+  <p class="note" id="linknote">Bitte verbinde ein Zielgerät</p>
+  <div class="card" style="margin-top:10px">
+   <div class="sl">
+    <label for="t-marks">On your marks</label>
+    <div class="step">
+     <button type="button" class="pm" data-for="t-marks" data-d="-1" aria-label="On your marks eine Sekunde früher">−</button>
+     <div class="field"><input type="text" inputmode="decimal" id="t-marks" value="1,0"><span class="unit">s</span></div>
+     <button type="button" class="pm" data-for="t-marks" data-d="1" aria-label="On your marks eine Sekunde später">+</button>
+    </div>
+    <div class="hint">Wartezeit ab „Kommando starten“ bis zum Ton</div>
+   </div>
+   <div class="sl">
+    <label for="t-set">Set</label>
+    <div class="step">
+     <button type="button" class="pm" data-for="t-set" data-d="-1" aria-label="Set eine Sekunde früher">−</button>
+     <div class="field"><input type="text" inputmode="decimal" id="t-set" value="6,0"><span class="unit">s</span></div>
+     <button type="button" class="pm" data-for="t-set" data-d="1" aria-label="Set eine Sekunde später">+</button>
+    </div>
+    <div class="hint">Wartezeit von On your marks bis Set</div>
+   </div>
+   <div class="sl">
+    <div class="row"><label>Start</label><span class="val" id="o-rand">0,80 – 1,60 s</span></div>
+    <div class="dual">
+     <div class="track"></div><div class="fill" id="dualfill"></div>
+     <input type="range" id="t-min" min="0" max="3" step="0.05" value="0.8" aria-label="kürzeste Pause">
+     <input type="range" id="t-max" min="0" max="3" step="0.05" value="1.6" aria-label="längste Pause">
+     <div class="ends"><span>0 s</span><span class="tweak" id="maxend" tabindex="0" title="Skalenende ändern">3 s</span></div>
+    </div>
+    <div class="hint" style="margin-top:22px">Zufällige Pause zwischen Set und Schuss</div>
+   </div>
+  </div>
  </main>
 
  <main id="v-goal">
-  <div class="row"><h1>Zielgerät</h1><span class="chip ok">● Start verbunden</span></div>
+  <div class="row"><h1>Zielgerät</h1><span class="chip" id="goalchip"></span></div>
   <p class="sub">Handy quer an die Ziellinie stellen. Die Zeit läuft ab dem Schuss.</p>
   <div class="cam"><div class="tag chip fin" id="camstate">● Wartet auf Schuss</div><div class="lane"></div><div class="line"></div><div class="runner" id="runner"></div></div>
   <div class="card row"><span class="muted">Gemessene Zeit</span><span class="big" id="clock" style="font-size:44px">0,00</span></div>
@@ -197,17 +276,160 @@ function mode(r){reg=r;$('#m-in').classList.toggle('on',!r);$('#m-reg').classLis
 $('#m-in').onclick=()=>mode(false);$('#m-reg').onclick=()=>mode(true);
 $('#go-login').onclick=()=>{$('#who').textContent='Louis';$('#who').classList.add('on');go('group')};
 // Sprintform
-$('#forms').onclick=e=>{if(e.target.tagName==='BUTTON'){$$('#forms button').forEach(b=>b.classList.remove('on'));e.target.classList.add('on')}};
+// Sprintformen: Liste bleibt auf dem Geraet, der Stift bearbeitet sie
+const FORMS_KEY='sprintapp.forms';
+const fmtM=n=>(Math.round(n*10)/10).toString().replace('.',',')+' m';
+let forms=[60,100,200],curForm=60;
+try{const o=JSON.parse(localStorage.getItem(FORMS_KEY)||'null');
+  if(o&&Array.isArray(o.list)&&o.list.length){forms=o.list.filter(n=>typeof n==='number'&&isFinite(n)&&n>0);
+  if(!forms.length)forms=[60,100,200];curForm=forms.includes(o.cur)?o.cur:forms[0]}}catch(_){}
+function saveForms(){try{localStorage.setItem(FORMS_KEY,JSON.stringify({list:forms,cur:curForm}))}catch(_){}}
+function renderForms(){
+  $('#forms').innerHTML=forms.map(n=>'<button data-f="'+n+'"'+(n===curForm?' class="on"':'')+'>'+fmtM(n)+'</button>').join('')
+   +'<button class="edit'+($('#formedit')&&$('#formedit').style.display==='block'?' on':'')+'" id="editforms" aria-label="Distanzen bearbeiten" title="Distanzen bearbeiten">'
+   +'<svg viewBox="0 0 24 24"><path d="M4 20h4L18.4 9.6a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.6 8.4l3 3"/></svg></button>';
+  $('#startsub').textContent=fmtM(curForm);
+}
+function renderFormList(){
+  $('#formlist').innerHTML=forms.map(n=>'<span>'+fmtM(n)+'<button data-del="'+n+'" aria-label="'+fmtM(n)+' entfernen">×</button></span>').join('');
+}
+function formHint(t){$('#formhint').textContent=t}
+$('#forms').onclick=e=>{
+  if(e.target.closest('#editforms')){
+    const p=$('#formedit'),open=p.style.display!=='block';
+    p.style.display=open?'block':'none';
+    if(open){renderFormList();formHint('Über das × entfernst du eine Distanz.')}
+    renderForms();return;
+  }
+  const b=e.target.closest('button[data-f]');if(!b)return;
+  curForm=+b.dataset.f;saveForms();renderForms();
+};
+$('#formlist').onclick=e=>{
+  const b=e.target.closest('button[data-del]');if(!b)return;
+  if(forms.length<2){formHint('Eine Distanz muss übrig bleiben.');return}
+  forms=forms.filter(n=>n!==+b.dataset.del);
+  if(!forms.includes(curForm))curForm=forms[0];
+  saveForms();renderForms();renderFormList();formHint(fmtM(+b.dataset.del)+' entfernt.');
+};
+$('#addform').onclick=()=>{
+  const v=parseFloat(String($('#newform').value).replace(',','.').replace(/[^0-9.]/g,''));
+  if(isNaN(v)||v<=0){formHint('Bitte eine Distanz in Metern eingeben.');return}
+  const n=Math.round(v*10)/10;
+  if(forms.includes(n)){formHint(fmtM(n)+' gibt es schon.');return}
+  forms.push(n);forms.sort((a,b)=>a-b);$('#newform').value='';
+  saveForms();renderForms();renderFormList();formHint(fmtM(n)+' hinzugefügt.');
+};
+$('#newform').onkeydown=e=>{if(e.key==='Enter')$('#addform').click()};
+renderForms();
+// Verbindung zum zweiten Handy
+const SYNC='4 8 2 7';
+let linked=true;
+function setLinked(v){
+  linked=v;
+  const c=$('#linkchip');
+  c.className='chip'+(v?' ok':'');
+  c.innerHTML=v?'● Ziel verbunden':'Sync-Code <b style="color:var(--go);letter-spacing:.1em">'+SYNC+'</b>';
+  $('#fire').disabled=!v;
+  $('#linknote').style.display=v?'none':'block';
+  const g=$('#goalchip');
+  g.className='chip'+(v?' ok':'');
+  g.textContent=v?'● Start verbunden':'○ Wartet auf das Startgerät';
+}
+// Im Mockup ist das Ziel schon da. setLinked(false) sperrt alles, sobald es die echte Kopplung gibt.
+setLinked(true);
 // Startkommando
-function beep(f,d){try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.value=.15;o.start();o.stop(c.currentTime+d)}catch(_){}}
+let ac;
+function actx(){ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac}
+function beep(f,d){try{const c=actx(),t=c.currentTime,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(c.destination);o.start(t);o.stop(t+d+.05)}catch(_){}}
+// Pistolenschuss: Knall aus Rauschen plus tiefer Druckwelle, nichts nachzuladen
+function gunshot(){try{
+  const c=actx(),t=c.currentTime,sr=c.sampleRate,len=Math.floor(sr*.4),buf=c.createBuffer(1,len,sr),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++){const x=i/len;d[i]=(Math.random()*2-1)*(Math.pow(1-x,8)*.9+Math.pow(1-x,2)*.1)}
+  const n=c.createBufferSource();n.buffer=buf;
+  const hp=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=320;
+  const pk=c.createBiquadFilter();pk.type='peaking';pk.frequency.value=2200;pk.Q.value=.8;pk.gain.value=8;
+  const ng=c.createGain();ng.gain.setValueAtTime(1,t);
+  n.connect(hp).connect(pk).connect(ng).connect(c.destination);
+  const o=c.createOscillator(),og=c.createGain();o.type='sine';
+  o.frequency.setValueAtTime(170,t);o.frequency.exponentialRampToValueAtTime(42,t+.16);
+  og.gain.setValueAtTime(.85,t);og.gain.exponentialRampToValueAtTime(.001,t+.26);
+  o.connect(og).connect(c.destination);
+  n.start(t);o.start(t);o.stop(t+.3);
+}catch(_){}}
 function word(t,c,s){$('#stage').innerHTML='<div><div class="word" style="color:'+c+'">'+t+'</div>'+(s?'<div class="muted" style="margin-top:6px">'+s+'</div>':'')+'</div>'}
 let seq=[];
+const sv=id=>+$('#'+id).value;
+const secs=v=>v.toFixed(2).replace('.',',')+' s';
+// Eingabefelder mit Minus und Plus, Schrittweite eine Sekunde
+const F_MAX=10;
+function fieldVal(id){const v=parseFloat(String($('#'+id).value).replace(',','.'));return isNaN(v)?0:Math.min(F_MAX,Math.max(0,v))}
+function setField(id,v,quiet){$('#'+id).value=(Math.round(Math.min(F_MAX,Math.max(0,v))*10)/10).toFixed(1).replace('.',',');if(!quiet)savePrefs()}
+// Einstellungen bleiben bis zum naechsten Mal auf diesem Geraet
+const PREFS='sprintapp.start';
+function savePrefs(){try{localStorage.setItem(PREFS,JSON.stringify({marks:fieldVal('t-marks'),set:fieldVal('t-set'),min:sv('t-min'),max:sv('t-max'),scale:+$('#t-max').max}))}catch(_){}}
+function loadPrefs(){try{
+  const o=JSON.parse(localStorage.getItem(PREFS)||'{}'),n=v=>typeof v==='number'&&isFinite(v);
+  if(n(o.scale))applyScale(o.scale);
+  const M=+$('#t-max').max;
+  if(n(o.marks))setField('t-marks',o.marks,true);
+  if(n(o.set))setField('t-set',o.set,true);
+  if(n(o.min)&&n(o.max)){const a=Math.min(Math.max(0,o.min),M),b=Math.min(Math.max(0,o.max),M);$('#t-min').value=Math.min(a,b);$('#t-max').value=Math.max(a,b)}
+}catch(_){}}
+$$('.pm').forEach(b=>b.onclick=()=>setField(b.dataset.for,fieldVal(b.dataset.for)+ +b.dataset.d));
+$$('.step input').forEach(i=>{i.onblur=()=>setField(i.id,fieldVal(i.id));i.onkeydown=e=>{if(e.key==='Enter')i.blur()}});
+// Doppelregler: eine Leiste, die Spanne dazwischen ist markiert
+function syncTiming(src){
+  let min=sv('t-min'),max=sv('t-max');
+  if(src==='min'&&min>max){max=min;$('#t-max').value=max}
+  if(src==='max'&&max<min){min=max;$('#t-min').value=min}
+  $('#o-rand').textContent=min.toFixed(2).replace('.',',')+' – '+secs(max);
+  const T=22,M=+$('#t-max').max,a=min/M,b=max/M,f=$('#dualfill');
+  f.style.left='calc('+(a*100)+'% + '+((.5-a)*T)+'px)';
+  f.style.width='calc('+((b-a)*100)+'% + '+((a-b)*T)+'px)';
+  $('#t-min').style.zIndex=min>+$('#t-max').max/2?5:3;
+  if(src)savePrefs();
+}
+// Skalenende der Leiste. Steht klein am Rand und ist anklickbar, braucht man aber selten.
+const fmtS=M=>(M%1?M.toFixed(1).replace('.',','):M)+' s';
+function applyScale(M){
+  M=Math.min(20,Math.max(.5,Math.round(M*10)/10));
+  $('#t-min').max=M;$('#t-max').max=M;
+  if(sv('t-min')>M)$('#t-min').value=M;
+  if(sv('t-max')>M)$('#t-max').value=M;
+  $('#maxend').textContent=fmtS(M);
+  return M;
+}
+function setScale(M){applyScale(M);syncTiming('scale')}
+function editScale(){
+  const sp=$('#maxend');if(sp.querySelector('input'))return;
+  const cur=+$('#t-max').max;
+  sp.innerHTML='<input type="text" inputmode="decimal" aria-label="Skalenende in Sekunden">';
+  const i=sp.querySelector('input');
+  i.value=String(cur).replace('.',',');i.focus();i.select();
+  const done=keep=>{
+    if(i.dataset.fertig)return;i.dataset.fertig='1';
+    const v=keep?parseFloat(String(i.value).replace(',','.').replace(/[^0-9.]/g,'')):NaN;
+    setScale(isNaN(v)||v<=0?cur:v);
+  };
+  i.onblur=()=>done(true);
+  i.onkeydown=e=>{if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();e.stopPropagation();if(e.key==='Enter')i.blur();else done(false)}};
+}
+$('#maxend').onclick=editScale;
+$('#maxend').onkeydown=e=>{if(e.target===$('#maxend')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();editScale()}};
+$('#t-min').oninput=()=>syncTiming('min');
+$('#t-max').oninput=()=>syncTiming('max');
+loadPrefs();syncTiming();
 $('#fire').onclick=()=>{
-  seq.forEach(clearTimeout);const pause=1500+Math.random()*1500;
-  word('On your marks','var(--text)','Ansage läuft');beep(440,.2);
-  seq=[setTimeout(()=>{word('Set','var(--go)','Pause zufällig');beep(660,.2)},2200),
-  setTimeout(()=>{word('Peng!','var(--bad)','Startzeit an Zielgerät gesendet');beep(1200,.5)},2200+1400+pause),
-  setTimeout(()=>word('Bereit','var(--muted)','Nächster Lauf möglich'),2200+1400+pause+3200)];
+  seq.forEach(clearTimeout);
+  actx();
+  const tM=fieldVal('t-marks')*1000,tS=fieldVal('t-set')*1000;
+  let min=sv('t-min'),max=sv('t-max');if(min>max){const h=min;min=max;max=h}
+  const pause=(min+Math.random()*(max-min))*1000;
+  word('Bereit','var(--muted)','Ansage läuft');
+  seq=[setTimeout(()=>{word('On your marks','var(--text)','Läufer in den Startblock');beep(440,.2)},tM),
+  setTimeout(()=>{word('Set','var(--go)','Pause '+secs(pause/1000));beep(660,.2)},tM+tS),
+  setTimeout(()=>{word('Peng!','var(--bad)','Startzeit an Zielgerät gesendet');gunshot()},tM+tS+pause),
+  setTimeout(()=>word('Bereit','var(--muted)','Nächster Lauf möglich'),tM+tS+pause+3200)];
 };
 // Zielgerät
 const runs=[{t:'8,12',u:null},{t:'7,92',u:null},{t:'8,57',u:null},{t:'9,03',u:null}];
