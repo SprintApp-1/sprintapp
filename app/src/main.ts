@@ -1,8 +1,8 @@
 import './style.css'
 import { registerSW } from 'virtual:pwa-register'
 import { $ } from './lib/dom'
-import { route, startRouter } from './lib/router'
-import { showUser, userName } from './lib/user'
+import { route, setGuard, startRouter } from './lib/router'
+import { profile, restore, showUser } from './lib/user'
 import { supabase } from './lib/supabase'
 import login from './views/login'
 import group from './views/group'
@@ -12,6 +12,7 @@ import goal from './views/goal'
 import assign from './views/assign'
 import stats from './views/stats'
 import hist from './views/hist'
+import admin from './views/admin'
 
 route('login', login, null)
 route('group', group, 'group')
@@ -21,14 +22,22 @@ route('goal', goal, 'session')
 route('assign', assign, 'session')
 route('stats', stats, 'stats')
 route('hist', hist, 'hist')
+route('admin', admin, 'group')
+
+// Ohne Konto nur der Login, mit Konto kein Login. Admin-Bereich nur fuer Admins.
+setGuard(name => {
+  if (!profile) return name === 'login' ? name : 'login'
+  if (name === 'login') return 'group'
+  if (name === 'admin' && !profile.is_admin) return 'group'
+  return name
+})
 
 const banner = $('#banner')
 banner.hidden = false
-banner.textContent = supabase
-  ? 'Vorschau: Daten sind noch Platzhalter'
-  : 'Vorschau ohne Server: Daten sind Platzhalter'
+banner.textContent = supabase ? 'Vorschau: Sessions und Zeiten sind noch Platzhalter' : 'Keine Verbindung zum Server eingerichtet'
 
-showUser()
-if (userName && !location.hash) location.hash = '#/group'
-startRouter()
+restore().finally(() => {
+  showUser()
+  startRouter()
+})
 registerSW({ immediate: true })

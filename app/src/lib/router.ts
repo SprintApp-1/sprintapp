@@ -5,6 +5,10 @@ type Route = { view: View; tab: string | null }
 
 const routes: Record<string, Route> = {}
 let cleanup: void | (() => void)
+let guard: (name: string) => string = n => n
+
+/** Prueft vor jedem Screen, ob er erlaubt ist, und liefert sonst einen anderen */
+export function setGuard(g: (name: string) => string) { guard = g }
 
 export function route(name: string, view: View, tab: string | null) {
   routes[name] = { view, tab }
@@ -20,8 +24,10 @@ export function current() {
 }
 
 function render() {
-  const name = current()
-  const r = routes[name] || routes.login
+  const wanted = routes[current()] ? current() : 'login'
+  const name = guard(wanted)
+  if (name !== wanted) { location.replace('#/' + name); return }
+  const r = routes[name]
   if (cleanup) cleanup()
   const el = $('#view')
   el.innerHTML = ''
