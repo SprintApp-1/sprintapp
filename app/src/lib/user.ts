@@ -1,17 +1,122 @@
-import { $, load, save } from './dom'
+import { $ } from './dom'
+import { supabase } from './supabase'
 
-// Vorlaeufig nur lokal. Echte Anmeldung per Key kommt mit Ticket 02.
-const KEY = 'sprintapp.user'
-export let userName: string | null = load<string | null>(KEY, null)
+export type Profile = { id: string; name: string; is_admin: boolean }
 
-export function setUser(name: string | null) {
-  userName = name
-  save(KEY, name)
+// Login-Key ist das Passwort. Die E-Mail wird nur intern aus dem Key abgeleitet, es geht nie Post raus.
+const EMAIL_DOMAIN = 'login.sprintapp.app'
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+export let profile: Profile | null = null
+
+const ERRORS: Record<string, string> = {
+  invite_invalid: 'Dieser Einladungs-Key ist ungültig oder schon benutzt.',
+  name_invalid: 'Der Name muss 2 bis 24 Zeichen lang sein.',
+  name_taken: 'Diesen Namen gibt es schon.',
+  already_registered: 'Dieses Konto ist schon registriert.',
+  not_admin: 'Nur der Admin kann Keys erzeugen.',
+  'Invalid login credentials': 'Dieser Key ist unbekannt.'
+}
+export function errorText(e: unknown) {
+  const msg = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : String(e)
+  return ERRORS[msg] || msg
+}
+
+function need() {
+  if (!supabase) throw new Error('Keine Verbindung zum Server eingerichtet.')
+  return supabase
+}
+
+export const normKey = (k: string) => k.toUpperCase().replace(/[^A-Z0-9]/g, '')
+
+async function emailFor(loginKey: string) {
+  const data = new TextEncoder().encode('sprintapp:' + normKey(loginKey))
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
+  return [...hash.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('') + '@' + EMAIL_DOMAIN
+}
+
+/** Persoenlicher Login-Key wie SPR-7K2M-QX9P-4HDA (16 Zeichen, gut 75 Bit Zufall) */
+export function newLoginKey() {
+  const b = crypto.getRandomValues(new Uint8Array(15))
+  let s = ''
+  for (let i = 0; i < 15; i++) s += ALPHABET[b[i] % 32]
+  return 'SPR-' + s.slice(0, 5) + '-' + s.slice(5, 10) + '-' + s.slice(10)
+}
+
+async function loadProfile() {
+  const sb = need()
+  const { data: u } = await sb.auth.getUser()
+  if (!u.user) { profile = null; return null }
+  const { data, error } = await sb.from('profiles').select('id,name,is_admin').eq('id', u.user.id).maybeSingle()
+  if (error) throw error
+  profile = data
+  return profile
+}
+
+/** Beim Start: bestehende Sitzung wiederherstellen */
+export async function restore() {
+  if (!supabase) return null
+  const { data } = await supabase.auth.getSession()
+  if (!data.session) return null
+  try { return await loadProfile() } catch { return null }
+}
+
+export async function login(loginKey: string) {
+  const sb = need()
+  const { error } = await sb.auth.signInWithPassword({ email: await emailFor(loginKey), password: normKey(loginKey) })
+  if (error) throw error
+  const p = await loadProfile()
+  if (!p) { await sb.auth.signOut(); throw new Error('Zu diesem Key gibt es kein fertiges Konto. Bitte neu registrieren.') }
   showUser()
+  return p
+}
+
+/** Registrierung: Einladungs-Key pruefen, Konto anlegen, Key einloesen. Gibt den neuen Login-Key zurueck. */
+export async function register(invite: string, name: string) {
+  const sb = need()
+  const { data: check, error: e1 } = await sb.rpc('check_registration', { invite, wanted_name: name })
+  if (e1) throw e1
+  if (check !== 'ok') throw new Error(check as string)
+  const loginKey = newLoginKey()
+  const { data, error: e2 } = await sb.auth.signUp({ email: await emailFor(loginKey), password: normKey(loginKey) })
+  if (e2) throw e2
+  if (!data.session) throw new Error('Der Server verlangt eine E-Mail-Bestätigung. In Supabase unter Authentication → Sign In / Providers → Email „Confirm email“ ausschalten.')
+  const { error: e3 } = await sb.rpc('redeem_invite', { invite, wanted_name: name })
+  if (e3) { await sb.auth.signOut(); throw e3 }
+  await loadProfile()
+  showUser()
+  return loginKey
+}
+
+export async function logout() {
+  if (supabase) await supabase.auth.signOut()
+  profile = null
+  showUser()
+}
+
+export async function createInvite() {
+  const { data, error } = await need().rpc('create_invite')
+  if (error) throw error
+  return data as string
+}
+
+export async function listInvites() {
+  const { data, error } = await need()
+    .from('invite_keys')
+    .select('key,created_at,redeemed_at,redeemed:profiles!invite_keys_redeemed_by_fkey(name)')
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data as unknown as { key: string; created_at: string; redeemed_at: string | null; redeemed: { name: string } | null }[]
+}
+
+export async function listMembers() {
+  const { data, error } = await need().from('profiles').select('id,name,is_admin').order('name')
+  if (error) throw error
+  return data as Profile[]
 }
 
 export function showUser() {
   const who = $('#who')
-  who.textContent = userName || 'nicht angemeldet'
-  who.classList.toggle('on', !!userName)
+  who.textContent = profile?.name || 'nicht angemeldet'
+  who.classList.toggle('on', !!profile)
 }

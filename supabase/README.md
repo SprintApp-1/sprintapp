@@ -1,0 +1,14 @@
+# Supabase
+
+Die SQL-Dateien in `migrations/` werden der Reihe nach im Supabase-Dashboard unter **SQL Editor** eingefügt und ausgeführt (jede genau einmal).
+
+## Einmalige Einstellungen
+
+- **Authentication → Sign In / Providers → Email**: „Confirm email“ ausschalten. Die App nutzt intern abgeleitete Adressen, es wird nie eine Mail verschickt.
+- „Allow new users to sign up“ bleibt an. Wer keinen Einladungs-Key hat, bekommt trotzdem kein Profil und sieht dank Row Level Security nichts.
+
+## Migrationen
+
+| Datei | Inhalt |
+|-------|--------|
+| `0001_accounts.sql` | Profile, Einladungs-Keys, Registrierung, Admin. Gibt am Ende den ersten Einladungs-Key aus. Wer sich als Erstes registriert, wird Admin. |

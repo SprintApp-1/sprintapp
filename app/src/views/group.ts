@@ -1,5 +1,7 @@
-import { esc, num } from '../lib/dom'
+import { $, esc, num } from '../lib/dom'
 import { demoUsers } from '../lib/demo'
+import { go } from '../lib/router'
+import { logout, profile } from '../lib/user'
 
 export default function group(el: HTMLElement) {
   el.innerHTML = `
@@ -11,9 +13,11 @@ export default function group(el: HTMLElement) {
    <p class="muted">Bestzeiten über 100 m</p>
   </div>
   <button class="pri full" data-go="session">Neue Session starten</button>
-  <button class="ghost full" style="margin-top:8px">Freund per Key einladen</button>
+  ${profile?.is_admin ? '<button class="ghost full" style="margin-top:8px" data-go="admin">Freund per Key einladen</button>' : ''}
   <h2>Gruppen</h2>
   <div class="card row"><span>Dienstagsläufer</span><span class="chip on">aktiv</span></div>
   <div class="card row"><span>Uni Sprint AG</span><span class="chip">3 Mitglieder</span></div>
-  <button class="full" style="margin-top:2px">+ Neue Gruppe</button>`
+  <button class="full" style="margin-top:2px">+ Neue Gruppe</button>
+  <button class="ghost full" style="margin-top:18px" id="logout">Abmelden</button>`
+  $('#logout', el).onclick = async () => { await logout(); go('login') }
 }
