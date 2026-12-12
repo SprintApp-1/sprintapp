@@ -25,5 +25,6 @@ Reihenfolge = Abhängigkeiten. Jedes Ticket ist einzeln testbar.
 | 16 | [Offline-Modus für „Allein“](16-offline-allein.md) | offen |
 | 17 | [Seite wackelt nicht, Icon ohne Rand](17-scrollen-icon.md) | erledigt |
 | 18 | [Bestzeiten zum Wischen, Tabelle aller Zeiten](18-bestzeiten-tabelle.md) | erledigt |
+| 19 | [Schuhwerk (optional)](19-schuhwerk.md) | offen |
 
 Zielerkennung: erst Tippen + Video, automatische Erkennung wird in 06 vorbereitet und direkt nach der fertigen App umgesetzt (Ticket 09).
