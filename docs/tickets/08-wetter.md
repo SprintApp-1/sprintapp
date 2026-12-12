@@ -1,7 +1,8 @@
 # 08 Wetter per Standort
 
-- Beim Start der Session Standort abfragen (mit Erlaubnis)
-- Wetter von Open-Meteo (kostenlos, ohne Key): Temperatur, Wind inkl. Richtung, Niederschlag
-- An der Session speichern und in Ergebnissen anzeigen
+- Beim Öffnen von „Neue Session“ wird der Standort abgefragt (mit Erlaubnis)
+- Wetter von Open-Meteo (Temperatur, Wind, Windrichtung, Niederschlag, Wettercode), Ortsname von BigDataCloud; beides ohne Schlüssel
+- Startgerät hängt Ort, Koordinaten und Wetter an die Session (`set_session_weather`)
+- Anzeige in Session, Sessions-Liste und Statistik „Bedingungen“
 
-**Fertig, wenn:** Jede neue Session zeigt das Wetter zum Startzeitpunkt.
+**Hinweis:** Gegenwind lässt sich ohne Laufrichtung nicht bestimmen, die Statistik zeigt deshalb „Wind über 20 km/h“. Laufrichtung könnte man später pro Ort speichern.

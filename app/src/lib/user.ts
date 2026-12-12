@@ -22,6 +22,8 @@ const ERRORS: Record<string, string> = {
   not_group_member: 'Du bist nicht in dieser Gruppe.',
   distance_invalid: 'Diese Distanz geht nicht.',
   no_free_code: 'Gerade ist kein Sync-Code frei. Bitte gleich nochmal.',
+  runner_not_in_group: 'Eine Person ist nicht in der Gruppe dieser Session.',
+  runs_invalid: 'Diese Zeiten sind ungültig.',
   sync_code_invalid: 'Zu diesem Code gibt es keine offene Session in deinen Gruppen.',
   'Invalid login credentials': 'Dieser Key ist unbekannt.'
 }

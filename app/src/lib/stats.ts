@@ -1,0 +1,88 @@
+import { supabase } from './supabase'
+import type { Weather } from './weather'
+
+export type RunRow = { time: number; user_id: string; created_at: string; session_id: string }
+export type SessionRow = { id: string; distance: number; created_at: string; place: string | null; weather: Weather | null }
+
+function sb() {
+  if (!supabase) throw new Error('Keine Verbindung zum Server eingerichtet.')
+  return supabase
+}
+
+/** Alle Sessions und Laeufe einer Gruppe (fuer eine Freundesgruppe klein genug, um im Browser zu rechnen) */
+export async function groupData(gid: string) {
+  const { data: sessions, error: e1 } = await sb()
+    .from('sessions').select('id,distance,created_at,place,weather').eq('group_id', gid).order('created_at', { ascending: false })
+  if (e1) throw e1
+  const ids = (sessions ?? []).map(s => s.id)
+  let runs: RunRow[] = []
+  if (ids.length) {
+    const { data, error } = await sb().from('runs').select('time,user_id,created_at,session_id').in('session_id', ids)
+    if (error) throw error
+    runs = (data ?? []).map(r => ({ ...r, time: Number(r.time) }))
+  }
+  return { sessions: (sessions ?? []).map(s => ({ ...s, distance: Number(s.distance) })) as SessionRow[], runs }
+}
+
+export async function saveRuns(sid: string, items: { user_id: string; time: number }[]) {
+  const { data, error } = await sb().rpc('save_runs', { sid, items })
+  if (error) throw error
+  return data as number
+}
+
+// --- Auswertungen (reine Funktionen) ---
+
+export function distanceOf(sessions: SessionRow[]) {
+  const m = new Map(sessions.map(s => [s.id, s]))
+  return (r: RunRow) => m.get(r.session_id)
+}
+
+/** Bestzeit je Person fuer eine Distanz, schnellste zuerst */
+export function bests(runs: RunRow[], sessions: SessionRow[], distance: number) {
+  const of = distanceOf(sessions)
+  const best = new Map<string, number>()
+  for (const r of runs) {
+    if (of(r)?.distance !== distance) continue
+    const b = best.get(r.user_id)
+    if (b === undefined || r.time < b) best.set(r.user_id, r.time)
+  }
+  return [...best].map(([user_id, time]) => ({ user_id, time })).sort((a, b) => a.time - b.time)
+}
+
+/** Distanzen nach Anzahl Laeufe, haeufigste zuerst */
+export function distances(runs: RunRow[], sessions: SessionRow[]) {
+  const of = distanceOf(sessions)
+  const n = new Map<number, number>()
+  for (const r of runs) { const d = of(r)?.distance; if (d) n.set(d, (n.get(d) ?? 0) + 1) }
+  return [...n].sort((a, b) => b[1] - a[1]).map(([d]) => d)
+}
+
+/** Sprints pro Tag der letzten 7 Tage (heute zuletzt) */
+export function perDay(runs: RunRow[], today = new Date()) {
+  const days: { label: string; n: number }[] = []
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i)
+    const next = new Date(d); next.setDate(d.getDate() + 1)
+    days.push({
+      label: d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', ''),
+      n: runs.filter(r => { const t = new Date(r.created_at); return t >= d && t < next }).length
+    })
+  }
+  return days
+}
+
+/** Durchschnittszeit nach Wetterlage fuer eine Distanz */
+export function byWeather(runs: RunRow[], sessions: SessionRow[], distance: number) {
+  const of = distanceOf(sessions)
+  const buckets = [
+    { label: '☀ trocken, 15 °C und mehr', test: (w: Weather) => w.precip <= 0 && w.temp >= 15 },
+    { label: '☁ trocken, 10 bis 15 °C', test: (w: Weather) => w.precip <= 0 && w.temp >= 10 && w.temp < 15 },
+    { label: '❄ trocken, unter 10 °C', test: (w: Weather) => w.precip <= 0 && w.temp < 10 },
+    { label: '🌧 nass', test: (w: Weather) => w.precip > 0 },
+    { label: '💨 Wind über 20 km/h', test: (w: Weather) => w.wind > 20 }
+  ]
+  return buckets.map(b => {
+    const times = runs.filter(r => { const s = of(r); return s?.distance === distance && s.weather && b.test(s.weather) }).map(r => r.time)
+    return { label: b.label, n: times.length, avg: times.length ? times.reduce((a, x) => a + x, 0) / times.length : null }
+  }).filter(b => b.n)
+}
