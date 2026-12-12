@@ -1,0 +1,70 @@
+import { load, save } from './dom'
+import { supabase } from './supabase'
+
+export type Member = { user_id: string; role: 'admin' | 'member'; joined_at: string; name: string }
+export type Group = { id: string; name: string; join_code: string; members: Member[] }
+
+const ACTIVE = 'sprintapp.group'
+export let activeGroupId: string | null = load<string | null>(ACTIVE, null)
+
+export function setActiveGroup(id: string | null) {
+  activeGroupId = id
+  save(ACTIVE, id)
+}
+
+function sb() {
+  if (!supabase) throw new Error('Keine Verbindung zum Server eingerichtet.')
+  return supabase
+}
+
+type Row = { id: string; name: string; join_code: string; group_members: { user_id: string; role: 'admin' | 'member'; joined_at: string; profiles: { name: string } | null }[] }
+
+/** Alle eigenen Gruppen mit Mitgliedern. Waehlt eine aktive Gruppe, falls noch keine gilt. */
+export async function myGroups(): Promise<Group[]> {
+  const { data, error } = await sb()
+    .from('groups')
+    .select('id,name,join_code,group_members(user_id,role,joined_at,profiles(name))')
+    .order('created_at')
+  if (error) throw error
+  const groups = (data as unknown as Row[]).map(g => ({
+    id: g.id,
+    name: g.name,
+    join_code: g.join_code,
+    members: g.group_members
+      .map(m => ({ user_id: m.user_id, role: m.role, joined_at: m.joined_at, name: m.profiles?.name ?? '?' }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+  }))
+  if (!groups.some(g => g.id === activeGroupId)) setActiveGroup(groups[0]?.id ?? null)
+  return groups
+}
+
+export async function createGroup(name: string) {
+  const { data, error } = await sb().rpc('create_group', { group_name: name })
+  if (error) throw error
+  setActiveGroup((data as { id: string }).id)
+}
+
+export async function joinGroup(code: string) {
+  const { data, error } = await sb().rpc('join_group', { code })
+  if (error) throw error
+  setActiveGroup((data as { id: string }).id)
+}
+
+export async function leaveGroup(id: string) {
+  const { error } = await sb().rpc('leave_group', { gid: id })
+  if (error) throw error
+  if (activeGroupId === id) setActiveGroup(null)
+}
+
+export async function renameGroup(id: string, name: string) {
+  const { error } = await sb().rpc('rename_group', { gid: id, group_name: name })
+  if (error) throw error
+}
+
+/** Feste Farbe pro Person, aus der Nutzer-ID abgeleitet */
+const COLORS = ['#ffb400', '#35d0e6', '#ff8fa3', '#4fd18b', '#b69cff', '#ff9d57', '#7fb2ff', '#e6d35a']
+export function colorFor(id: string) {
+  let h = 0
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return COLORS[h % COLORS.length]
+}

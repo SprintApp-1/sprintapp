@@ -15,6 +15,10 @@ const ERRORS: Record<string, string> = {
   name_taken: 'Diesen Namen gibt es schon.',
   already_registered: 'Dieses Konto ist schon registriert.',
   not_admin: 'Nur der Admin kann Keys erzeugen.',
+  not_registered: 'Dein Konto ist nicht fertig registriert.',
+  group_name_invalid: 'Der Gruppenname muss 2 bis 40 Zeichen lang sein.',
+  group_code_invalid: 'Diesen Gruppen-Code gibt es nicht.',
+  not_group_admin: 'Das darf nur der Admin der Gruppe.',
   'Invalid login credentials': 'Dieser Key ist unbekannt.'
 }
 export function errorText(e: unknown) {

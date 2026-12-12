@@ -1,23 +1,81 @@
-import { $, esc, num } from '../lib/dom'
-import { demoUsers } from '../lib/demo'
+import { $, esc } from '../lib/dom'
 import { go } from '../lib/router'
-import { logout, profile } from '../lib/user'
+import { errorText, logout, profile } from '../lib/user'
+import { activeGroupId, colorFor, createGroup, joinGroup, leaveGroup, myGroups, renameGroup, setActiveGroup, type Group } from '../lib/groups'
+
+const nameStyle = 'font-family:var(--body);letter-spacing:0;text-transform:none;font-size:16px;font-weight:500'
 
 export default function group(el: HTMLElement) {
-  el.innerHTML = `
-  <h1>Dienstagsläufer</h1>
-  <p class="sub">${demoUsers.length} Mitglieder · Invite-Key <b style="color:var(--go)">GRP-7QX2</b></p>
+  let groups: Group[] = []
+  let panel: 'none' | 'new' | 'join' | 'rename' = 'none'
+  let msg = ''
+
+  const render = () => {
+    const g = groups.find(x => x.id === activeGroupId)
+    const me = g?.members.find(m => m.user_id === profile?.id)
+    el.innerHTML = (g ? `
+  <div class="row"><h1>${esc(g.name)}</h1>${me?.role === 'admin' ? '<button class="ghost" id="rename" style="padding:8px">Umbenennen</button>' : ''}</div>
+  <p class="sub">${g.members.length} ${g.members.length === 1 ? 'Mitglied' : 'Mitglieder'} · Gruppen-Code <b style="color:var(--go);user-select:all">${esc(g.join_code)}</b></p>
+  ${panel === 'rename' ? form('Neuer Name', g.name, 'Speichern') : ''}
   <div class="card">
    <h2 style="margin-top:0">Mitglieder</h2>
-   ${demoUsers.map(u => `<div class="row" style="margin:8px 0"><div class="av" style="background:${u.color}">${esc(u.name[0])}</div><div class="grow">${esc(u.name)}${u.admin ? ' <span class="muted">· Admin</span>' : ''}</div><span class="t">${num(u.best100)}</span></div>`).join('')}
-   <p class="muted">Bestzeiten über 100 m</p>
+   ${g.members.map(m => `<div class="row" style="margin:8px 0"><div class="av" style="background:${colorFor(m.user_id)}">${esc(m.name[0]?.toUpperCase() ?? '?')}</div><div class="grow">${esc(m.name)}${m.role === 'admin' ? ' <span class="muted">· Admin</span>' : ''}</div><span class="t muted">–</span></div>`).join('')}
+   <p class="muted">Bestzeiten über 100 m folgen mit den ersten Läufen</p>
   </div>
-  <button class="pri full" data-go="session">Neue Session starten</button>
+  <button class="pri full" data-go="session">Neue Session starten</button>` : `
+  <h1>Hallo ${esc(profile?.name ?? '')}!</h1>
+  <p class="sub">Du bist noch in keiner Gruppe. Leg eine an oder tritt mit dem Gruppen-Code eines Freundes bei.</p>`) + `
   ${profile?.is_admin ? '<button class="ghost full" style="margin-top:8px" data-go="admin">Freund per Key einladen</button>' : ''}
   <h2>Gruppen</h2>
-  <div class="card row"><span>Dienstagsläufer</span><span class="chip on">aktiv</span></div>
-  <div class="card row"><span>Uni Sprint AG</span><span class="chip">3 Mitglieder</span></div>
-  <button class="full" style="margin-top:2px">+ Neue Gruppe</button>
-  <button class="ghost full" style="margin-top:18px" id="logout">Abmelden</button>`
-  $('#logout', el).onclick = async () => { await logout(); go('login') }
+  ${groups.map(x => `<button class="card row full" data-group="${x.id}" style="text-align:left;font-weight:500;padding:14px"><span>${esc(x.name)}</span><span class="chip${x.id === activeGroupId ? ' on' : ''}">${x.id === activeGroupId ? 'aktiv' : x.members.length + ' Mitglieder'}</span></button>`).join('')}
+  ${panel === 'new' ? form('Name der Gruppe', '', 'Gruppe anlegen') : panel === 'join' ? form('Gruppen-Code', '', 'Beitreten', 'GRP-XXXX-XXXX') : `
+  <div class="row" style="gap:8px"><button class="full" id="p-new">+ Neue Gruppe</button><button class="full" id="p-join">Beitreten</button></div>`}
+  <p class="note" id="msg" role="status" style="color:var(--bad)">${esc(msg)}</p>
+  ${g ? '<button class="ghost full" style="margin-top:10px" id="leave">Gruppe verlassen</button>' : ''}
+  <button class="ghost full" style="margin-top:4px" id="logout">Abmelden</button>`
+
+    const on = (id: string, f: () => void) => { const b = el.querySelector<HTMLElement>('#' + id); if (b) b.onclick = f }
+    on('p-new', () => { panel = 'new'; msg = ''; render() })
+    on('p-join', () => { panel = 'join'; msg = ''; render() })
+    on('rename', () => { panel = panel === 'rename' ? 'none' : 'rename'; msg = ''; render() })
+    on('cancel', () => { panel = 'none'; msg = ''; render() })
+    on('logout', async () => { await logout(); go('login') })
+    on('leave', () => {
+      if (!g) return
+      const b = $('#leave', el)
+      if (b.dataset.sure) void run(() => leaveGroup(g.id))
+      else { b.dataset.sure = '1'; b.textContent = `Wirklich „${g.name}“ verlassen?`; b.style.color = 'var(--bad)' }
+    })
+    el.querySelectorAll<HTMLElement>('[data-group]').forEach(b => { b.onclick = () => { setActiveGroup(b.dataset.group!); render() } })
+    const f = el.querySelector<HTMLFormElement>('#pf')
+    if (f) {
+      const input = $<HTMLInputElement>('#pf-in', el)
+      input.focus()
+      f.onsubmit = e => {
+        e.preventDefault()
+        const v = input.value
+        void run(() => panel === 'new' ? createGroup(v) : panel === 'join' ? joinGroup(v) : renameGroup(g!.id, v))
+      }
+    }
+  }
+
+  const run = async (action: () => Promise<void>) => {
+    try { await action(); panel = 'none'; msg = '' } catch (e) { msg = errorText(e) }
+    await refresh()
+  }
+  const refresh = async () => {
+    try { groups = await myGroups() } catch (e) { msg = errorText(e) }
+    render()
+  }
+
+  el.innerHTML = '<p class="muted" style="margin-top:20px">Lädt …</p>'
+  void refresh()
+}
+
+function form(label: string, value: string, submit: string, placeholder = '') {
+  return `<form class="card" id="pf">
+   <label class="muted" for="pf-in">${label}</label>
+   <input id="pf-in" value="${esc(value)}" placeholder="${placeholder}" autocomplete="off" required style="${placeholder ? '' : nameStyle}">
+   <div class="row" style="gap:8px;margin-top:10px"><button type="button" class="ghost full" id="cancel">Abbrechen</button><button class="pri full" type="submit">${submit}</button></div>
+  </form>`
 }
