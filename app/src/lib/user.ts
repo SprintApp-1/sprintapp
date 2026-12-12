@@ -19,6 +19,10 @@ const ERRORS: Record<string, string> = {
   group_name_invalid: 'Der Gruppenname muss 2 bis 40 Zeichen lang sein.',
   group_code_invalid: 'Diesen Gruppen-Code gibt es nicht.',
   not_group_admin: 'Das darf nur der Admin der Gruppe.',
+  not_group_member: 'Du bist nicht in dieser Gruppe.',
+  distance_invalid: 'Diese Distanz geht nicht.',
+  no_free_code: 'Gerade ist kein Sync-Code frei. Bitte gleich nochmal.',
+  sync_code_invalid: 'Zu diesem Code gibt es keine offene Session in deinen Gruppen.',
   'Invalid login credentials': 'Dieser Key ist unbekannt.'
 }
 export function errorText(e: unknown) {
