@@ -1,9 +1,16 @@
 import { supabase } from './supabase'
 import type { Weather } from './weather'
+import type { ShoeKind, ShoePick } from './shoes'
 
-export type RunRow = { time: number; user_id: string; created_at: string; session_id: string }
+/** Erst mit Schuh-Spalten lesen; ohne Migration 0007 klappt es ohne sie */
+async function withShoes<T>(q: (cols: string) => PromiseLike<{ data: T | null; error: unknown }>, base: string) {
+  const a = await q(base + ',shoe_kind,shoe_id')
+  return a.error ? q(base) : a
+}
+
+export type RunRow = { time: number; user_id: string; created_at: string; session_id: string; shoe_kind?: ShoeKind | null; shoe_id?: string | null }
 export type SessionRow = { id: string; distance: number; created_at: string; place: string | null; weather: Weather | null; created_by: string | null; sync_code?: string }
-export type EditRun = { id: string; time: number; user_id: string; recorded_by: string | null; edited_at: string | null }
+export type EditRun = { id: string; time: number; user_id: string; recorded_by: string | null; edited_at: string | null; shoe_kind?: ShoeKind | null; shoe_id?: string | null }
 
 function sb() {
   if (!supabase) throw new Error('Keine Verbindung zum Server eingerichtet.')
@@ -18,7 +25,7 @@ export async function groupData(gid: string) {
   const ids = (sessions ?? []).map(s => s.id)
   let runs: RunRow[] = []
   if (ids.length) {
-    const { data, error } = await sb().from('runs').select('time,user_id,created_at,session_id').in('session_id', ids)
+    const { data, error } = await withShoes(c => sb().from('runs').select(c).in('session_id', ids).returns<RunRow[]>(), 'time,user_id,created_at,session_id')
     if (error) throw error
     runs = (data ?? []).map(r => ({ ...r, time: Number(r.time) }))
   }
@@ -28,7 +35,7 @@ export async function groupData(gid: string) {
   return { sessions: (sessions ?? []).map(s => ({ ...s, distance: Number(s.distance) })) as SessionRow[], runs }
 }
 
-export async function saveRuns(sid: string, items: { user_id: string; time: number }[]) {
+export async function saveRuns(sid: string, items: { user_id: string; time: number; shoe_kind?: string | null; shoe_id?: string | null }[]) {
   const { data, error } = await sb().rpc('save_runs', { sid, items })
   if (error) throw error
   return data as number
@@ -42,7 +49,7 @@ export function openSession(id: string | null) { openSessionId = id }
 export async function sessionDetail(sid: string) {
   const { data: s, error: e1 } = await sb().from('sessions').select('id,distance,created_at,place,weather,created_by,group_id,sync_code').eq('id', sid).single()
   if (e1) throw e1
-  const { data: rs, error: e2 } = await sb().from('runs').select('id,time,user_id,recorded_by,edited_at').eq('session_id', sid).order('time')
+  const { data: rs, error: e2 } = await withShoes(c => sb().from('runs').select(c).eq('session_id', sid).order('time').returns<EditRun[]>(), 'id,time,user_id,recorded_by,edited_at')
   if (e2) throw e2
   return {
     session: { ...s, distance: Number(s.distance) } as SessionRow & { group_id: string },
@@ -50,16 +57,16 @@ export async function sessionDetail(sid: string) {
   }
 }
 
-export async function updateRun(rid: string, time: number, user: string) {
-  const { error } = await sb().rpc('update_run', { rid, new_time: time, new_user: user })
+export async function updateRun(rid: string, time: number, user: string, shoe: ShoePick) {
+  const { error } = await sb().rpc('update_run', { rid, new_time: time, new_user: user, new_kind: shoe.kind, new_shoe: shoe.id })
   if (error) throw error
 }
 export async function deleteRun(rid: string) {
   const { error } = await sb().rpc('delete_run', { rid })
   if (error) throw error
 }
-export async function addRun(sid: string, time: number, user: string) {
-  const { error } = await sb().rpc('add_run', { sid, new_time: time, new_user: user })
+export async function addRun(sid: string, time: number, user: string, shoe: ShoePick) {
+  const { error } = await sb().rpc('add_run', { sid, new_time: time, new_user: user, new_kind: shoe.kind, new_shoe: shoe.id })
   if (error) throw error
 }
 

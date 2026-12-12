@@ -23,3 +23,5 @@
 - `save_runs`, `update_run`, `add_run`, `add_past_session` nehmen die Schuhe mit; die Art wird auch ohne Modell gespeichert
 
 **SQL nötig:** ja, eine Migration.
+
+**Status:** erledigt. Umgesetzt: „Meine Schuhe“ in der Gruppenansicht (hinzufügen, ausmustern), Schuh-Auswahl im Zeitstrahl, beim Bearbeiten und beim Nachtragen (mit Vorschlag der zuletzt benutzten Schuhe), Schuh-Symbol in Details und Tabelle, Filter „Schuhe“ in „Alle Zeiten“. SQL: `0007_shoes.sql`.

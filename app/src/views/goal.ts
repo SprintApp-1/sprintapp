@@ -12,8 +12,9 @@ import { saveRuns } from '../lib/stats'
 import { errorText } from '../lib/user'
 import { actx, beep, gunshot, say, unlockSpeech } from '../lib/audio'
 import { supabase } from '../lib/supabase'
+import { allShoes, decodeShoe, lastShoes, NONE, shoeSelect, type Shoe, type ShoePick } from '../lib/shoes'
 
-type Marker = { t: number; u: string | null; auto: boolean }
+type Marker = { t: number; u: string | null; auto: boolean; shoe: ShoePick }
 const LINE = 'sprintapp.line'
 const LEAD = 'sprintapp.solo.lead'
 const LEADS = [5, 10, 20, 30]
@@ -49,7 +50,13 @@ export default function goal(el: HTMLElement) {
   let camOk = false
   const clock = $('#clock', el), camState = $('#camstate', el)
 
-  myGroups().then(gs => { members = gs.find(g => g.id === cur.group_id)?.members ?? [] }).catch(() => {})
+  let shoes: Shoe[] = []
+  let lastShoe = new Map<string, ShoePick>()
+  myGroups().then(gs => {
+    members = gs.find(g => g.id === cur.group_id)?.members ?? []
+    allShoes().then(s => { shoes = s }).catch(() => {})
+    lastShoes(members.map(m => m.user_id)).then(m => { lastShoe = m }).catch(() => {})
+  }).catch(() => {})
 
   // Ziellinie verschieben (nicht waehrend eines Laufs)
   const line = $('#line', el), cam = $('#cam', el)
@@ -133,7 +140,7 @@ export default function goal(el: HTMLElement) {
   const review = (start: number) => {
     const frames = rec?.frames ?? []
     const video = rec?.video() ?? null
-    const markers: Marker[] = firstT !== null ? [{ t: firstT, u: null, auto: true }] : []
+    const markers: Marker[] = firstT !== null ? [{ t: firstT, u: null, auto: true, shoe: NONE }] : []
     let sel = markers.length ? 0 : -1
     let k = 0
     const box = $('#review', el)
@@ -177,6 +184,7 @@ export default function goal(el: HTMLElement) {
       $('#markers', box).innerHTML = markers.map((m, i) => `<div class="card marker${i === sel ? ' sel' : ''}">
         <div class="row"><b>${i + 1}. im Ziel${m.auto ? ' <span class="muted">· automatisch</span>' : ''}</b><span class="t" style="color:var(--go)">${secs(m.t)} s</span></div>
         <div class="assign">${members.map(p => `<button data-m="${i}" data-u="${esc(p.user_id)}" class="${m.u === p.user_id ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div>
+        ${m.u ? `<div style="margin-top:8px">${shoeSelect(`data-shoe="${i}"`, m.u, m.shoe, shoes)}</div>` : ''}
         <div class="tools">${frames.length ? `<button data-m="${i}" data-act="here">Hierhin</button><button data-m="${i}" data-act="show">Anzeigen</button>` : ''}<button data-m="${i}" data-act="del" class="ghost">Entfernen</button></div>
       </div>`).join('')
       const n = markers.filter(m => m.u).length
@@ -190,7 +198,7 @@ export default function goal(el: HTMLElement) {
       $('#prev', box).onclick = () => { k = Math.max(0, k - 1); showFrame() }
       $('#next', box).onclick = () => { k = Math.min(frames.length - 1, k + 1); showFrame() }
       $('#addm', box).onclick = () => {
-        const m: Marker = { t: frames[k].t, u: null, auto: false }
+        const m: Marker = { t: frames[k].t, u: null, auto: false, shoe: NONE }
         markers.push(m)
         markers.sort((a, b) => a.t - b.t)
         sel = markers.indexOf(m)
@@ -201,7 +209,11 @@ export default function goal(el: HTMLElement) {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-m]')
       if (!b) return
       const m = markers[+b.dataset.m!]
-      if (b.dataset.u) m.u = m.u === b.dataset.u ? null : b.dataset.u
+      if (b.dataset.u) {
+        m.u = m.u === b.dataset.u ? null : b.dataset.u
+        // Schuhe: die zuletzt benutzten dieser Person vorschlagen
+        m.shoe = m.u ? (lastShoe.get(m.u) ?? NONE) : NONE
+      }
       else if (b.dataset.act === 'here') { m.t = frames[k].t; m.auto = false }
       else if (b.dataset.act === 'show') { k = nearest(m.t); showFrame() }
       else if (b.dataset.act === 'del') { markers.splice(markers.indexOf(m), 1); sel = -1; renderMarkers(); return }
@@ -209,14 +221,18 @@ export default function goal(el: HTMLElement) {
       sel = markers.indexOf(m)
       renderMarkers()
     }
+    $('#markers', box).onchange = e => {
+      const s = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-shoe]')
+      if (s) markers[+s.dataset.shoe!].shoe = decodeShoe(s.value, shoes)
+    }
     $('#saveall', box).onclick = async () => {
       const msg = $('#savemsg', box), btn = $<HTMLButtonElement>('#saveall', box)
       const done = markers.filter(m => m.u)
       btn.disabled = true
       msg.textContent = 'Speichert …'
       try {
-        const n = await saveRuns(cur.id, done.map(m => ({ user_id: m.u!, time: Math.round((m.t - start) / 10) / 100 })))
-        for (const m of done) markers.splice(markers.indexOf(m), 1)
+        const n = await saveRuns(cur.id, done.map(m => ({ user_id: m.u!, time: Math.round((m.t - start) / 10) / 100, shoe_kind: m.shoe.kind, shoe_id: m.shoe.id })))
+        for (const m of done) { markers.splice(markers.indexOf(m), 1); if (m.shoe.kind) lastShoe.set(m.u!, m.shoe) }
         sel = -1
         renderMarkers()
         msg.textContent = `${n} ${n === 1 ? 'Zeit' : 'Zeiten'} gespeichert` + (markers.length ? `, ${markers.length} ohne Person übrig` : '')

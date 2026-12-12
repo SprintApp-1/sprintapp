@@ -3,13 +3,15 @@ import { activeGroupId, myGroups, type Group } from '../lib/groups'
 import { bests, byWeather, distances, groupData, perDay, type RunRow, type SessionRow } from '../lib/stats'
 import { errorText } from '../lib/user'
 import { fmtM } from '../lib/forms'
+import { allShoes, KINDS, shoeBadge, type Shoe } from '../lib/shoes'
 
 export default function stats(el: HTMLElement) {
   el.innerHTML = '<h1>Statistik</h1><p class="muted">Lädt …</p>'
   const gid = activeGroupId
   if (!gid) { el.innerHTML = '<h1>Statistik</h1><p class="sub">Tritt zuerst einer Gruppe bei.</p>'; return }
 
-  Promise.all([myGroups(), groupData(gid)]).then(([gs, d]) => render(gs.find(g => g.id === gid), d.runs, d.sessions))
+  let shoes: Shoe[] = []
+  Promise.all([myGroups(), groupData(gid), allShoes().catch(() => [] as Shoe[])]).then(([gs, d, sh]) => { shoes = sh; render(gs.find(g => g.id === gid), d.runs, d.sessions) })
     .catch(e => { el.innerHTML = `<h1>Statistik</h1><p style="color:var(--bad)">${esc(errorText(e))}</p>` })
 
   function render(g: Group | undefined, runs: RunRow[], sessions: SessionRow[]) {
@@ -29,12 +31,13 @@ export default function stats(el: HTMLElement) {
   ${runs.length ? `<details class="all" id="all"><summary>Alle Zeiten · ${runs.length}</summary>
    <div class="filt" id="f-sort" aria-label="Sortierung"><button data-v="date" class="on">Neueste zuerst</button><button data-v="fast">Schnellste zuerst</button><button data-v="slow">Langsamste zuerst</button></div>
    <div class="filt" id="f-dist" aria-label="Lauflänge"><button data-v="0" class="on">Alle</button>${ds.slice().sort((a, b) => a - b).map(x => `<button data-v="${x}">${fmtM(x)}</button>`).join('')}</div>
+   ${runs.some(r => r.shoe_kind) ? `<div class="filt" id="f-shoe" aria-label="Schuhe"><button data-v="" class="on">Alle Schuhe</button>${KINDS.map(([k, n]) => `<button data-v="${k}">${n}</button>`).join('')}</div>` : ''}
    <div class="filt" id="f-who" aria-label="Personen">${(g?.members ?? []).map(m => `<button data-v="${esc(m.user_id)}" class="on">${esc(m.name)}</button>`).join('')}</div>
    <div class="card tbl" id="alltbl"></div>
   </details>` : ''}`
 
     // Tabelle aller Zeiten: sortieren, nach Laenge und Personen filtern
-    let sort = 'date', dist = 0
+    let sort = 'date', dist = 0, shoe = ''
     const who = new Set(g?.members.map(m => m.user_id) ?? [])
     const sess = new Map(sessions.map(s => [s.id, s]))
     const table = () => {
@@ -42,11 +45,11 @@ export default function stats(el: HTMLElement) {
       if (!box) return
       const rows = runs
         .map(r => ({ r, s: sess.get(r.session_id) }))
-        .filter(x => x.s && (!dist || x.s.distance === dist) && who.has(x.r.user_id))
+        .filter(x => x.s && (!dist || x.s.distance === dist) && who.has(x.r.user_id) && (!shoe || x.r.shoe_kind === shoe))
         .sort((a, b) => sort === 'fast' ? a.r.time - b.r.time : sort === 'slow' ? b.r.time - a.r.time
           : new Date(b.r.created_at).getTime() - new Date(a.r.created_at).getTime() || a.r.time - b.r.time)
       box.innerHTML = rows.length ? `<table><tr><th>Datum</th><th>Person</th><th class="n">Länge</th><th class="n">Zeit</th></tr>` +
-        rows.map(({ r, s }) => `<tr><td>${esc(new Date(r.created_at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }))}</td><td>${esc(names.get(r.user_id) ?? '?')}</td><td class="n">${fmtM(s!.distance)}</td><td class="n"><b>${num(r.time)}</b></td></tr>`).join('') +
+        rows.map(({ r, s }) => `<tr><td>${esc(new Date(r.created_at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }))}</td><td>${esc(names.get(r.user_id) ?? '?')}${r.shoe_kind ? '<br>' + shoeBadge({ kind: r.shoe_kind, id: r.shoe_id ?? null }, shoes) : ''}</td><td class="n">${fmtM(s!.distance)}</td><td class="n"><b>${num(r.time)}</b></td></tr>`).join('') +
         '</table>' : '<p class="muted">Keine Zeiten mit diesem Filter.</p>'
     }
     const one = (id: string, set: (v: string) => void) => {
@@ -61,6 +64,7 @@ export default function stats(el: HTMLElement) {
     }
     one('#f-sort', v => { sort = v })
     one('#f-dist', v => { dist = +v })
+    one('#f-shoe', v => { shoe = v })
     const wb = el.querySelector<HTMLElement>('#f-who')
     if (wb) wb.onclick = e => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-v]')

@@ -3,6 +3,7 @@ import { bests, distances, groupData } from '../lib/stats'
 import { fmtM } from '../lib/forms'
 import { go } from '../lib/router'
 import { errorText, logout, profile } from '../lib/user'
+import { addShoe, allShoes, KINDS, kindName, updateShoe, SHOE_SVG, type Shoe, type ShoeKind } from '../lib/shoes'
 import { activeGroupId, colorFor, createGroup, joinGroup, leaveGroup, myGroups, renameGroup, setActiveGroup, type Group } from '../lib/groups'
 
 const nameStyle = 'font-family:var(--body);letter-spacing:0;text-transform:none;font-size:16px;font-weight:500'
@@ -15,6 +16,8 @@ export default function group(el: HTMLElement) {
   let bestBy = new Map<number, Map<string, number>>()
   let dists = [60, 100, 200]
   let slide = 1
+  let shoes: Shoe[] = []
+  let shoeMsg = ''
 
   const render = () => {
     const g = groups.find(x => x.id === activeGroupId)
@@ -38,6 +41,16 @@ export default function group(el: HTMLElement) {
   <h1>Hallo ${esc(profile?.name ?? '')}!</h1>
   <p class="sub">Du bist noch in keiner Gruppe. Leg eine an oder tritt mit dem Gruppen-Code eines Freundes bei.</p>`) + `
   ${profile?.is_admin ? '<button class="ghost full" style="margin-top:8px" data-go="admin">Freund per Key einladen</button>' : ''}
+  <h2>Meine Schuhe</h2>
+  <div class="card" id="myshoes">
+   ${(() => { const mine = shoes.filter(s => s.owner === profile?.id); return mine.length ? mine.map(s => `<div class="row" style="margin:6px 0;${s.retired ? 'opacity:.5' : ''}"><span class="shoebadge">${SHOE_SVG}${esc(kindName(s.kind))}</span><div class="grow">${esc(s.model ?? 'ohne Modell')}${s.retired ? ' <span class="muted">· ausgemustert</span>' : ''}</div><button class="ghost" data-retire="${s.id}" style="padding:8px">${s.retired ? 'Wieder nutzen' : 'Ausmustern'}</button></div>`).join('') : '<p class="muted" style="margin:0 0 4px">Optional: speichere deine Schuhe, dann kannst du sie bei jeder Zeit auswählen.</p>' })()}
+   <form class="addrow" id="shoeform" style="flex-wrap:wrap">
+    <select id="shoekind" class="shoe" style="flex:1 1 120px" aria-label="Art">${KINDS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
+    <input id="shoemodel" maxlength="60" placeholder="Modell (optional)" style="flex:2 1 150px;${nameStyle}">
+    <button class="pri" type="submit">Speichern</button>
+   </form>
+   <p class="note" style="color:var(--bad)">${esc(shoeMsg)}</p>
+  </div>
   <h2>Gruppen</h2>
   ${groups.map(x => `<button class="card row full" data-group="${x.id}" style="text-align:left;font-weight:500;padding:14px"><span>${esc(x.name)}</span><span class="chip${x.id === activeGroupId ? ' on' : ''}">${x.id === activeGroupId ? 'aktiv' : x.members.length + ' Mitglieder'}</span></button>`).join('')}
   ${panel === 'new' ? form('Name der Gruppe', '', 'Gruppe anlegen') : panel === 'join' ? form('Gruppen-Code', '', 'Beitreten', 'GRP-XXXX-XXXX') : `
@@ -74,6 +87,18 @@ export default function group(el: HTMLElement) {
         slides.scrollTo({ left: slide * slides.clientWidth, behavior: 'smooth' })
       }
     }
+    const sf = el.querySelector<HTMLFormElement>('#shoeform')
+    if (sf) sf.onsubmit = async e => {
+      e.preventDefault()
+      try { await addShoe($<HTMLSelectElement>('#shoekind', el).value as ShoeKind, $<HTMLInputElement>('#shoemodel', el).value); shoeMsg = ''; shoes = await allShoes() } catch (err) { shoeMsg = errorText(err) }
+      render()
+    }
+    el.querySelectorAll<HTMLElement>('[data-retire]').forEach(b => { b.onclick = async () => {
+      const s = shoes.find(x => x.id === b.dataset.retire)
+      if (!s) return
+      try { await updateShoe(s.id, { retired: !s.retired }); shoes = await allShoes() } catch (err) { shoeMsg = errorText(err) }
+      render()
+    } })
     el.querySelectorAll<HTMLElement>('[data-group]').forEach(b => { b.onclick = () => { setActiveGroup(b.dataset.group!); render() } })
     const f = el.querySelector<HTMLFormElement>('#pf')
     if (f) {
@@ -93,6 +118,7 @@ export default function group(el: HTMLElement) {
   }
   const refresh = async () => {
     try { groups = await myGroups() } catch (e) { msg = errorText(e) }
+    try { shoes = await allShoes() } catch { /* Schuhe sind optional, vor Migration 0007 gibt es sie nicht */ }
     render()
     // Bestzeiten der aktiven Gruppe ueber die meistgelaufene Distanz (100 m bevorzugt)
     if (activeGroupId) {
