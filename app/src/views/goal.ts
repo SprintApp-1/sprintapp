@@ -1,13 +1,17 @@
-import { $, load, num, save } from '../lib/dom'
+import { $, esc, load, num, save } from '../lib/dom'
 import { current, fmtCode, saveCurrent } from '../lib/current'
 import { Link, type LinkState, type Msg } from '../lib/link'
 import { now } from '../lib/clock'
 import { fmtM } from '../lib/forms'
 import { go } from '../lib/router'
 import { Camera } from '../lib/camera'
-import { FrameBuffer, TapDetector, type Snap } from '../lib/finish'
+import { FirstCrossingDetector, minFinishMs } from '../lib/finish'
+import { Recorder, saveVideo } from '../lib/recorder'
+import { myGroups, type Member } from '../lib/groups'
+import { saveRuns } from '../lib/stats'
+import { errorText } from '../lib/user'
 
-type Lap = { t: number; at: number; t0: number; snaps: Snap[] | null }
+type Marker = { t: number; u: string | null; auto: boolean }
 const LINE = 'sprintapp.line'
 
 export default function goal(el: HTMLElement) {
@@ -15,26 +19,26 @@ export default function goal(el: HTMLElement) {
   if (!cur || cur.role !== 'goal') { go('session'); return }
   el.innerHTML = `
   <div class="row"><h1>Zielgerät</h1><span class="chip" id="goalchip"></span></div>
-  <p class="sub">${fmtM(cur.distance)} · Session ${fmtCode(cur.code)}. Handy quer an die Ziellinie stellen und die Linie im Bild auf die Ziellinie schieben.</p>
-  <div class="cam drag" id="cam"><video id="video" autoplay muted playsinline></video><div class="tag chip fin" id="camstate">● Wartet auf Schuss</div><div class="line" id="line"></div><div class="hint" id="camhint">Kamera wird gestartet …</div></div>
-  <div class="card row"><span class="muted">Zeit</span><span class="big" id="clock" style="font-size:44px">0,00</span></div>
-  <button class="pri full" id="tap" style="font-size:20px;padding:22px;background:var(--finish)" disabled>Ziel!</button>
+  <p class="sub">${fmtM(cur.distance)} · Session ${fmtCode(cur.code)}. Handy fest und quer an die Ziellinie stellen und die Linie im Bild auf die Ziellinie schieben.</p>
+  <div id="live">
+   <div class="cam drag" id="cam"><video id="video" autoplay muted playsinline></video><div class="tag chip fin" id="camstate">● Wartet auf Schuss</div><div class="line" id="line"></div><div class="hint" id="camhint">Kamera wird gestartet …</div></div>
+   <div class="card row"><span class="muted">Zeit</span><span class="big" id="clock" style="font-size:44px">0,00</span></div>
+   <button class="pri full" id="stop" hidden style="font-size:20px;padding:20px">Stopp</button>
+  </div>
   <div id="review"></div>
-  <div id="laps" class="card" hidden></div>
-  <button class="full" id="stop" hidden>Lauf beenden</button>
-  <button class="pri full" id="toassign" style="margin-top:8px" hidden data-go="assign"></button>
   <button class="ghost full" id="leave" style="margin-top:8px">Zielgerät verlassen</button>`
 
-  let t0: number | null = null
-  let laps: Lap[] = []
-  let base = -1 // Index in cur.runs, sobald der Lauf gespeichert ist
-  let raf = 0
   let lineX = load<number>(LINE, 0.5)
-  const clock = $('#clock', el), tap = $<HTMLButtonElement>('#tap', el), camState = $('#camstate', el)
-  const detector = new TapDetector()
-  const buffer = new FrameBuffer()
+  let t0: number | null = null
+  let firstT: number | null = null
+  let raf = 0
+  let rec: Recorder | null = null
+  let members: Member[] = []
   const camera = new Camera($<HTMLVideoElement>('#video', el))
   let camOk = false
+  const clock = $('#clock', el), camState = $('#camstate', el)
+
+  myGroups().then(gs => { members = gs.find(g => g.id === cur.group_id)?.members ?? [] }).catch(() => {})
 
   // Ziellinie verschieben (nicht waehrend eines Laufs)
   const line = $('#line', el), cam = $('#cam', el)
@@ -55,7 +59,7 @@ export default function goal(el: HTMLElement) {
 
   camera.open()
     .then(() => { camOk = true; $('#camhint', el).textContent = camera.fps ? `${Math.round(camera.fps)} Bilder/s` : '' })
-    .catch(() => { $('#camhint', el).textContent = 'Keine Kamera: Zeiten nur per Tippen' })
+    .catch(() => { $('#camhint', el).textContent = 'Keine Kamera: bitte Kamerazugriff erlauben' })
 
   const showLink = (s: LinkState) => {
     const g = $('#goalchip', el)
@@ -63,124 +67,185 @@ export default function goal(el: HTMLElement) {
     g.className = 'chip' + (v ? ' ok' : '')
     g.textContent = v ? `● Start verbunden · ±${Math.round(s.err ?? 0)} ms` : s.peer ? 'Uhren werden abgeglichen …' : '○ Wartet auf das Startgerät'
   }
-  const showRuns = () => {
-    const b = $('#toassign', el)
-    b.hidden = !cur.runs.length
-    b.textContent = `Zeiten zuweisen (${cur.runs.length})`
-  }
-  const showLaps = () => {
-    const l = $('#laps', el)
-    l.hidden = !laps.length
-    l.innerHTML = laps.map((lap, i) => `<div class="lap"><span class="grow">${i + 1}. im Ziel</span><span class="t">${num(lap.t)} s</span>` +
-      (lap.snaps?.length ? `<button data-check="${i}">Prüfen</button>` : camOk ? '<span class="muted" style="width:58px">…</span>' : '') + '</div>').join('')
-  }
-  $('#laps', el).onclick = e => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-check]')
-    if (b) review(+b.dataset.check!)
-  }
-
-  // Zeit Bild fuer Bild pruefen und uebernehmen
-  const review = (i: number) => {
-    const lap = laps[i], snaps = lap.snaps!, start = lap.t0
-    let k = snaps.reduce((best, s, j) => Math.abs(s.t - lap.at) < Math.abs(snaps[best].t - lap.at) ? j : best, 0)
-    const box = $('#review', el)
-    box.innerHTML = `<div class="card review">
-        <div class="row"><b>${i + 1}. im Ziel</b><span class="t" style="color:var(--go)" id="rt"></span></div>
-        <div class="cam" style="height:auto;aspect-ratio:16/9;margin:10px 0"><img class="shot" id="rimg" alt=""><div class="line" style="left:calc(${lineX * 100}% - 1.5px)"></div></div>
-        <div class="muted" style="text-align:center" id="rinfo"></div>
-        <div class="nav"><button id="prev" aria-label="Bild zurück">◀</button><button id="next" aria-label="Bild vor">▶</button></div>
-        <div class="row" style="gap:8px;margin-top:8px"><button class="ghost full" id="rcancel">Abbrechen</button><button class="pri full" id="rok">Übernehmen</button></div>
-      </div>`
-    const draw = () => {
-      const s = snaps[k]
-      $('#rt', box).textContent = num((s.t - start) / 1000) + ' s'
-      $<HTMLImageElement>('#rimg', box).src = s.url
-      $<HTMLImageElement>('#rimg', box).alt = `Bild ${k + 1}`
-      $('#rinfo', box).textContent = `Bild ${k + 1} von ${snaps.length} · Brust auf der Linie?`
-    }
-    $('#prev', box).onclick = () => { k = Math.max(0, k - 1); draw() }
-    $('#next', box).onclick = () => { k = Math.min(snaps.length - 1, k + 1); draw() }
-    $('#rcancel', box).onclick = () => { box.innerHTML = '' }
-    $('#rok', box).onclick = () => {
-      lap.t = Math.round((snaps[k].t - start) / 10) / 100
-      lap.at = snaps[k].t
-      if (base >= 0) { cur.runs[base + i].t = lap.t; saveCurrent(cur) }
-      box.innerHTML = ''
-      showLaps()
-    }
-    draw()
-    box.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }
 
   const tick = () => {
     if (t0 === null) return
     clock.textContent = num(Math.max(0, (now() - t0) / 1000))
     raf = requestAnimationFrame(tick)
   }
-  const stopRun = () => {
+
+  const reset = (state: string) => {
     cancelAnimationFrame(raf)
-    detector.stop()
     camera.frames(null)
-    buffer.flush()
-    if (t0 !== null && laps.length) {
-      base = cur.runs.length
-      cur.runs.push(...laps.map(l => ({ t: l.t, u: null })))
-      saveCurrent(cur)
-      link.send({ k: 'finish', times: laps.map(l => l.t) })
-    }
-    t0 = null
-    tap.disabled = true
+    rec?.dispose(); rec = null
+    t0 = null; firstT = null
+    clock.textContent = '0,00'
     $('#stop', el).hidden = true
-    camState.textContent = laps.length ? '✓ Lauf gespeichert' : '● Wartet auf Schuss'
-    showRuns()
-  }
-  const clearLaps = () => {
-    laps.forEach(l => l.snaps?.forEach(s => URL.revokeObjectURL(s.url)))
-    laps = []
-    base = -1
     $('#review', el).innerHTML = ''
-    showLaps()
+    $('#live', el).hidden = false
+    camState.textContent = state
+  }
+
+  const startRun = (start: number) => {
+    reset('● Läuft')
+    t0 = start
+    if (camOk) {
+      rec = new Recorder(camera.mediaStream)
+      const det = new FirstCrossingDetector(minFinishMs(cur.distance))
+      det.start(start, lineX, at => {
+        firstT = at
+        camState.textContent = `✓ Erster im Ziel: ${num((at - start) / 1000)} s`
+        navigator.vibrate?.(60)
+      })
+      const r = rec
+      camera.frames(f => { det.frame(f); r.push(f) })
+    }
+    $('#stop', el).hidden = false
+    tick()
+  }
+
+  const stopRun = async () => {
+    if (t0 === null) return
+    cancelAnimationFrame(raf)
+    camera.frames(null)
+    $('#stop', el).hidden = true
+    camState.textContent = 'Aufnahme wird vorbereitet …'
+    const start = t0
+    if (rec) await rec.stop()
+    t0 = null
+    review(start)
+  }
+
+  // Zeitstrahl: Bilder durchgehen, Marker setzen/verschieben, Personen zuweisen
+  const review = (start: number) => {
+    const frames = rec?.frames ?? []
+    const video = rec?.video() ?? null
+    const markers: Marker[] = firstT !== null ? [{ t: firstT, u: null, auto: true }] : []
+    let sel = markers.length ? 0 : -1
+    let k = 0
+    const box = $('#review', el)
+    $('#live', el).hidden = true
+    const nearest = (t: number) => frames.reduce((b, f, j) => Math.abs(f.t - t) < Math.abs(frames[b].t - t) ? j : b, 0)
+    if (frames.length && firstT !== null) k = nearest(firstT)
+    const secs = (t: number) => num((t - start) / 1000)
+
+    box.innerHTML = `
+    <h2>Zeitstrahl</h2>
+    ${frames.length ? `<div class="card">
+      <div class="cam" style="height:auto;aspect-ratio:16/9;margin:0 0 10px"><img class="shot" id="frame" alt=""><div class="line" style="left:calc(${lineX * 100}% - 1.5px)"></div></div>
+      <div class="row"><span class="t" id="ftime" style="color:var(--go)"></span><span class="muted" id="fidx"></span></div>
+      <div class="tl"><div class="ticks" id="ticks"></div><input type="range" id="scrub" min="0" max="${frames.length - 1}" step="1" aria-label="Zeitstrahl"></div>
+      <div style="display:flex;gap:8px;margin-top:6px"><button id="prev" style="flex:1;font-size:20px" aria-label="Bild zurück">◀</button><button class="pri" id="addm" style="flex:2">+ Zeit hier</button><button id="next" style="flex:1;font-size:20px" aria-label="Bild vor">▶</button></div>
+    </div>` : '<div class="card muted">Keine Bilder aufgenommen. Ohne Kamera gibt es keinen Zeitstrahl.</div>'}
+    <p class="muted" id="mhint"></p>
+    <div id="markers"></div>
+    <button class="pri full" id="saveall">Zeiten speichern</button>
+    <p class="note" id="savemsg" role="status"></p>
+    ${video ? '<button class="full" id="savevideo" style="margin-top:8px">Video aufs Handy speichern</button>' : ''}
+    <button class="ghost full" id="discard" style="margin-top:8px">Neuer Lauf</button>`
+
+    const showFrame = () => {
+      if (!frames.length) return
+      const f = frames[k]
+      $<HTMLImageElement>('#frame', box).src = f.url
+      $('#ftime', box).textContent = secs(f.t) + ' s'
+      $('#fidx', box).textContent = `Bild ${k + 1} von ${frames.length}`
+      $<HTMLInputElement>('#scrub', box).value = String(k)
+    }
+    const renderMarkers = () => {
+      markers.sort((a, b) => a.t - b.t)
+      if (frames.length) {
+        const a = frames[0].t, span = Math.max(1, frames[frames.length - 1].t - a)
+        $('#ticks', box).innerHTML = markers.map((m, i) => `<i class="${m.auto ? 'auto' : ''}${i === sel ? ' sel' : ''}" style="left:${(m.t - a) / span * 100}%"></i>`).join('')
+      }
+      $('#mhint', box).textContent = markers.length
+        ? 'Tippe bei jeder Zeit die Person an. „Hierhin“ setzt die Zeit auf das angezeigte Bild.'
+        : 'Geh mit ◀ ▶ oder dem Regler zu dem Bild, in dem jemand die Linie kreuzt, und tippe auf „+ Zeit hier“.'
+      $('#markers', box).innerHTML = markers.map((m, i) => `<div class="card marker${i === sel ? ' sel' : ''}">
+        <div class="row"><b>${i + 1}. im Ziel${m.auto ? ' <span class="muted">· automatisch</span>' : ''}</b><span class="t" style="color:var(--go)">${secs(m.t)} s</span></div>
+        <div class="assign">${members.map(p => `<button data-m="${i}" data-u="${esc(p.user_id)}" class="${m.u === p.user_id ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div>
+        <div class="tools">${frames.length ? `<button data-m="${i}" data-act="here">Hierhin</button><button data-m="${i}" data-act="show">Anzeigen</button>` : ''}<button data-m="${i}" data-act="del" class="ghost">Entfernen</button></div>
+      </div>`).join('')
+      const n = markers.filter(m => m.u).length
+      const b = $<HTMLButtonElement>('#saveall', box)
+      b.disabled = !n
+      b.textContent = n ? `${n} ${n === 1 ? 'Zeit' : 'Zeiten'} speichern` : 'Zeiten speichern'
+    }
+
+    if (frames.length) {
+      $<HTMLInputElement>('#scrub', box).oninput = e => { k = +(e.target as HTMLInputElement).value; showFrame() }
+      $('#prev', box).onclick = () => { k = Math.max(0, k - 1); showFrame() }
+      $('#next', box).onclick = () => { k = Math.min(frames.length - 1, k + 1); showFrame() }
+      $('#addm', box).onclick = () => {
+        const m: Marker = { t: frames[k].t, u: null, auto: false }
+        markers.push(m)
+        markers.sort((a, b) => a.t - b.t)
+        sel = markers.indexOf(m)
+        renderMarkers()
+      }
+    }
+    $('#markers', box).onclick = e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-m]')
+      if (!b) return
+      const m = markers[+b.dataset.m!]
+      if (b.dataset.u) m.u = m.u === b.dataset.u ? null : b.dataset.u
+      else if (b.dataset.act === 'here') { m.t = frames[k].t; m.auto = false }
+      else if (b.dataset.act === 'show') { k = nearest(m.t); showFrame() }
+      else if (b.dataset.act === 'del') { markers.splice(markers.indexOf(m), 1); sel = -1; renderMarkers(); return }
+      markers.sort((a, c) => a.t - c.t)
+      sel = markers.indexOf(m)
+      renderMarkers()
+    }
+    $('#saveall', box).onclick = async () => {
+      const msg = $('#savemsg', box), btn = $<HTMLButtonElement>('#saveall', box)
+      const done = markers.filter(m => m.u)
+      btn.disabled = true
+      msg.textContent = 'Speichert …'
+      try {
+        const n = await saveRuns(cur.id, done.map(m => ({ user_id: m.u!, time: Math.round((m.t - start) / 10) / 100 })))
+        for (const m of done) markers.splice(markers.indexOf(m), 1)
+        sel = -1
+        renderMarkers()
+        msg.textContent = `${n} ${n === 1 ? 'Zeit' : 'Zeiten'} gespeichert` + (markers.length ? `, ${markers.length} ohne Person übrig` : '')
+      } catch (err) {
+        msg.textContent = errorText(err)
+        btn.disabled = false
+      }
+    }
+    if (video) {
+      $('#savevideo', box).onclick = async () => {
+        const r = await saveVideo(video)
+        $('#savevideo', box).textContent = r === 'cancelled' ? 'Video aufs Handy speichern' : 'Video gespeichert ✓'
+      }
+    }
+    $('#discard', box).onclick = () => {
+      const open = markers.length
+      const b = $('#discard', box)
+      if (open && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = `${open} Zeiten nicht gespeichert. Trotzdem neuer Lauf?`; b.style.color = 'var(--bad)'; return }
+      reset('● Wartet auf Schuss')
+    }
+
+    camState.textContent = firstT !== null ? '✓ Lauf aufgenommen' : 'Kein Einlauf erkannt'
+    showFrame()
+    renderMarkers()
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   const onMsg = (m: Msg) => {
     if (m.k === 'cmd') {
-      if (m.w === 'abort') {
-        cancelAnimationFrame(raf); detector.stop(); camera.frames(null); buffer.clear()
-        t0 = null; clearLaps(); clock.textContent = '0,00'; tap.disabled = true; $('#stop', el).hidden = true
-        camState.textContent = '✕ Start abgebrochen'
-      } else {
-        camState.textContent = m.w === 'marks' ? '● On your marks' : '● Set'
-        if (m.w === 'set' && camOk) camera.frames(f => buffer.push(f))
-      }
+      if (m.w === 'abort') { if (t0 !== null) reset('✕ Start abgebrochen'); else if ($('#review', el).innerHTML === '') camState.textContent = '✕ Start abgebrochen' }
+      else if (t0 === null && $('#review', el).innerHTML === '') camState.textContent = m.w === 'marks' ? '● On your marks' : '● Set'
     }
-    if (m.k === 'shot') {
-      if (t0 !== null) stopRun()
-      clearLaps()
-      const start = link.toLocal(m.t)
-      t0 = start
-      if (camOk) camera.frames(f => buffer.push(f))
-      detector.start(start, lineX, at => {
-        const lap: Lap = { t: Math.round((at - start) / 10) / 100, at, t0: start, snaps: null }
-        laps.push(lap)
-        showLaps()
-        if (camOk) buffer.around(at).then(s => { lap.snaps = s; showLaps() })
-      })
-      tap.disabled = false
-      $('#stop', el).hidden = false
-      camState.textContent = '● Läuft'
-      cancelAnimationFrame(raf)
-      tick()
-    }
+    // Ein neuer Start verwirft einen nicht gespeicherten Zeitstrahl
+    if (m.k === 'shot') startRun(link.toLocal(m.t))
   }
 
   let link: Link
   try { link = new Link('goal', cur.id, showLink, onMsg) } catch (e) { camState.textContent = String(e instanceof Error ? e.message : e); camera.close(); return }
   showLink(link.state)
-  showRuns()
 
-  tap.onclick = () => { detector.tap(); navigator.vibrate?.(30) }
-  $('#stop', el).onclick = stopRun
+  $('#stop', el).onclick = () => void stopRun()
   $('#leave', el).onclick = () => { saveCurrent(null); go('session') }
 
-  return () => { cancelAnimationFrame(raf); link.close(); camera.close(); buffer.clear(); clearLaps() }
+  return () => { cancelAnimationFrame(raf); link.close(); camera.close(); rec?.dispose() }
 }

@@ -4,13 +4,15 @@ export type Frame = { t: number; img: ImageBitmap }
 type Meta = { captureTime?: number; presentationTime: number }
 type RVFC = (cb: (now: number, meta: Meta) => void) => number
 
-export const FRAME_WIDTH = 240
+export const FRAME_WIDTH = 320
 
 export class Camera {
   private stream: MediaStream | null = null
   private handle = 0
   private grab: ((f: Frame) => void) | null = null
   fps = 0
+
+  get mediaStream() { return this.stream }
 
   constructor(readonly video: HTMLVideoElement) {}
 
