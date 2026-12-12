@@ -1,5 +1,5 @@
 import { $, $$, load, save, num } from '../lib/dom'
-import { actx, beep, gunshot } from '../lib/audio'
+import { actx, gunshot, say } from '../lib/audio'
 import { fmtM } from '../lib/forms'
 import { current, fmtCode, saveCurrent } from '../lib/current'
 import { Link, type LinkState } from '../lib/link'
@@ -152,6 +152,7 @@ export default function start(el: HTMLElement) {
   fire.onclick = () => {
     seq.forEach(clearTimeout)
     if (running) {
+      window.speechSynthesis?.cancel()
       link.send({ k: 'cmd', w: 'abort' })
       word('Abgebrochen', 'var(--bad)', 'Läufer zurück an den Start')
       done()
@@ -166,8 +167,8 @@ export default function start(el: HTMLElement) {
     const pause = (min + Math.random() * (max - min)) * 1000
     word('Bereit', 'var(--muted)', 'Ansage läuft')
     seq = [
-      window.setTimeout(() => { word('On your marks', 'var(--text)', 'Läufer in den Startblock'); beep(440, 0.2); link.send({ k: 'cmd', w: 'marks' }) }, tM),
-      window.setTimeout(() => { word('Set', 'var(--go)', 'Pause ' + secs(pause / 1000)); beep(660, 0.2); link.send({ k: 'cmd', w: 'set' }) }, tM + tS),
+      window.setTimeout(() => { word('On your marks', 'var(--text)', 'Läufer in den Startblock'); say('On your marks', 440); link.send({ k: 'cmd', w: 'marks' }) }, tM),
+      window.setTimeout(() => { word('Set', 'var(--go)', 'Pause ' + secs(pause / 1000)); say('Set', 660); link.send({ k: 'cmd', w: 'set' }) }, tM + tS),
       window.setTimeout(() => {
         gunshot()
         // Startzeit = wann der Knall aus dem Lautsprecher kommt
