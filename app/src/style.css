@@ -122,3 +122,21 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .marker.sel{border-color:var(--go)}
 .marker .tools{display:flex;gap:6px;margin-top:8px}
 .marker .tools button{flex:1;padding:8px 6px;font-size:13px}
+
+/* Bestzeiten zum Wischen (Gruppe) */
+.slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.slides::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:start;padding:0 14px}
+.dots{display:flex;gap:6px;justify-content:center;padding:6px 14px 0}
+.dots button{padding:6px 12px;font-size:12px;border-radius:99px;background:var(--panel2);color:var(--muted)}
+.dots button.on{background:var(--go);color:#1a1200}
+/* Tabelle aller Zeiten (Statistik) */
+details.all{margin-top:6px}
+details.all summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font:700 13px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding:14px 0}
+details.all summary::-webkit-details-marker{display:none}
+details.all summary::after{content:'›';font-size:22px;transform:rotate(90deg);transition:transform .15s}
+details.all[open] summary::after{transform:rotate(-90deg)}
+.filt{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.filt button{padding:8px 12px;font-size:13px;border-radius:99px}
+.filt button.on{background:var(--go);color:#1a1200}
+.tbl{overflow-x:auto}

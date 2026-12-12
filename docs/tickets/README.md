@@ -24,5 +24,6 @@ Reihenfolge = Abhängigkeiten. Jedes Ticket ist einzeln testbar.
 | 15 | [Windbereinigte Zeit (optional)](15-windbereinigt.md) | offen |
 | 16 | [Offline-Modus für „Allein“](16-offline-allein.md) | offen |
 | 17 | [Seite wackelt nicht, Icon ohne Rand](17-scrollen-icon.md) | erledigt |
+| 18 | [Bestzeiten zum Wischen, Tabelle aller Zeiten](18-bestzeiten-tabelle.md) | erledigt |
 
 Zielerkennung: erst Tippen + Video, automatische Erkennung wird in 06 vorbereitet und direkt nach der fertigen App umgesetzt (Ticket 09).

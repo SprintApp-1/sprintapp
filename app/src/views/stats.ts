@@ -25,7 +25,51 @@ export default function stats(el: HTMLElement) {
   <div class="card" style="padding-bottom:30px"><div class="days">
    ${days.map(x => `<div style="height:${Math.max(2, x.n / maxDay * 100)}%" title="${x.n} Sprints"><span>${esc(x.label)}</span></div>`).join('')}
   </div></div>
-  <div id="cond"></div>`
+  <div id="cond"></div>
+  ${runs.length ? `<details class="all" id="all"><summary>Alle Zeiten · ${runs.length}</summary>
+   <div class="filt" id="f-sort" aria-label="Sortierung"><button data-v="date" class="on">Neueste zuerst</button><button data-v="fast">Schnellste zuerst</button><button data-v="slow">Langsamste zuerst</button></div>
+   <div class="filt" id="f-dist" aria-label="Lauflänge"><button data-v="0" class="on">Alle</button>${ds.slice().sort((a, b) => a - b).map(x => `<button data-v="${x}">${fmtM(x)}</button>`).join('')}</div>
+   <div class="filt" id="f-who" aria-label="Personen">${(g?.members ?? []).map(m => `<button data-v="${esc(m.user_id)}" class="on">${esc(m.name)}</button>`).join('')}</div>
+   <div class="card tbl" id="alltbl"></div>
+  </details>` : ''}`
+
+    // Tabelle aller Zeiten: sortieren, nach Laenge und Personen filtern
+    let sort = 'date', dist = 0
+    const who = new Set(g?.members.map(m => m.user_id) ?? [])
+    const sess = new Map(sessions.map(s => [s.id, s]))
+    const table = () => {
+      const box = el.querySelector<HTMLElement>('#alltbl')
+      if (!box) return
+      const rows = runs
+        .map(r => ({ r, s: sess.get(r.session_id) }))
+        .filter(x => x.s && (!dist || x.s.distance === dist) && who.has(x.r.user_id))
+        .sort((a, b) => sort === 'fast' ? a.r.time - b.r.time : sort === 'slow' ? b.r.time - a.r.time
+          : new Date(b.r.created_at).getTime() - new Date(a.r.created_at).getTime() || a.r.time - b.r.time)
+      box.innerHTML = rows.length ? `<table><tr><th>Datum</th><th>Person</th><th class="n">Länge</th><th class="n">Zeit</th></tr>` +
+        rows.map(({ r, s }) => `<tr><td>${esc(new Date(r.created_at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }))}</td><td>${esc(names.get(r.user_id) ?? '?')}</td><td class="n">${fmtM(s!.distance)}</td><td class="n"><b>${num(r.time)}</b></td></tr>`).join('') +
+        '</table>' : '<p class="muted">Keine Zeiten mit diesem Filter.</p>'
+    }
+    const one = (id: string, set: (v: string) => void) => {
+      const box = el.querySelector<HTMLElement>(id)
+      if (!box) return
+      box.onclick = e => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-v]')
+        if (!b) return
+        box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b))
+        set(b.dataset.v!); table()
+      }
+    }
+    one('#f-sort', v => { sort = v })
+    one('#f-dist', v => { dist = +v })
+    const wb = el.querySelector<HTMLElement>('#f-who')
+    if (wb) wb.onclick = e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-v]')
+      if (!b) return
+      const u = b.dataset.v!
+      if (who.has(u)) who.delete(u); else who.add(u)
+      b.classList.toggle('on', who.has(u)); table()
+    }
+    table()
 
     const show = (dist: number) => {
       const b = bests(runs, sessions, dist)

@@ -11,8 +11,10 @@ export default function group(el: HTMLElement) {
   let groups: Group[] = []
   let panel: 'none' | 'new' | 'join' | 'rename' = 'none'
   let msg = ''
-  let best = new Map<string, number>()
-  let bestDist: number | null = null
+  // Bestzeiten je Distanz, zum Wischen: 60, 100, 200 m und weitere gelaufene Distanzen
+  let bestBy = new Map<number, Map<string, number>>()
+  let dists = [60, 100, 200]
+  let slide = 1
 
   const render = () => {
     const g = groups.find(x => x.id === activeGroupId)
@@ -21,10 +23,16 @@ export default function group(el: HTMLElement) {
   <div class="row"><h1>${esc(g.name)}</h1>${me?.role === 'admin' ? '<button class="ghost" id="rename" style="padding:8px">Umbenennen</button>' : ''}</div>
   <p class="sub">${g.members.length} ${g.members.length === 1 ? 'Mitglied' : 'Mitglieder'} · Gruppen-Code <b style="color:var(--go);user-select:all">${esc(g.join_code)}</b></p>
   ${panel === 'rename' ? form('Neuer Name', g.name, 'Speichern') : ''}
-  <div class="card">
-   <h2 style="margin-top:0">Mitglieder</h2>
-   ${g.members.map(m => `<div class="row" style="margin:8px 0"><div class="av" style="background:${colorFor(m.user_id)}">${esc(m.name[0]?.toUpperCase() ?? '?')}</div><div class="grow">${esc(m.name)}${m.role === 'admin' ? ' <span class="muted">· Admin</span>' : ''}</div><span class="t${best.has(m.user_id) ? '' : ' muted'}">${best.has(m.user_id) ? num(best.get(m.user_id)!) : '–'}</span></div>`).join('')}
-   <p class="muted">${bestDist ? 'Bestzeiten über ' + fmtM(bestDist) : 'Bestzeiten erscheinen nach der ersten Session'}</p>
+  <div class="card" style="padding:14px 0">
+   <h2 style="margin:0 14px">Mitglieder</h2>
+   <div class="slides" id="slides">${dists.map(dist => {
+     const best = bestBy.get(dist) ?? new Map<string, number>()
+     const order = [...g.members].sort((a, b) => (best.get(a.user_id) ?? 1e9) - (best.get(b.user_id) ?? 1e9))
+     return `<section class="slide" aria-label="Bestzeiten ${fmtM(dist)}">
+      ${order.map(m => `<div class="row" style="margin:8px 0"><div class="av" style="background:${colorFor(m.user_id)}">${esc(m.name[0]?.toUpperCase() ?? '?')}</div><div class="grow">${esc(m.name)}${m.role === 'admin' ? ' <span class="muted">· Admin</span>' : ''}</div><span class="t${best.has(m.user_id) ? '' : ' muted'}">${best.has(m.user_id) ? num(best.get(m.user_id)!) : '–'}</span></div>`).join('')}
+      <p class="muted">Bestzeiten über ${fmtM(dist)}</p></section>`
+   }).join('')}</div>
+   <div class="dots" id="dots">${dists.map((dist, i) => `<button data-i="${i}" class="${i === slide ? 'on' : ''}" aria-label="Bestzeiten ${fmtM(dist)}">${fmtM(dist)}</button>`).join('')}</div>
   </div>
   <button class="pri full" data-go="session">Neue Session starten</button>` : `
   <h1>Hallo ${esc(profile?.name ?? '')}!</h1>
@@ -50,6 +58,22 @@ export default function group(el: HTMLElement) {
       if (b.dataset.sure) void run(() => leaveGroup(g.id))
       else { b.dataset.sure = '1'; b.textContent = `Wirklich „${g.name}“ verlassen?`; b.style.color = 'var(--bad)' }
     })
+    // Wischen zwischen den Distanzen; Punkte darunter zeigen und waehlen die Seite
+    const slides = el.querySelector<HTMLElement>('#slides')
+    if (slides) {
+      slides.scrollLeft = slide * slides.clientWidth
+      const mark = () => el.querySelectorAll<HTMLElement>('#dots button').forEach((b, i) => b.classList.toggle('on', i === slide))
+      slides.onscroll = () => {
+        const i = Math.round(slides.scrollLeft / Math.max(1, slides.clientWidth))
+        if (i !== slide) { slide = i; mark() }
+      }
+      $('#dots', el).onclick = e => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-i]')
+        if (!b) return
+        slide = +b.dataset.i!; mark()
+        slides.scrollTo({ left: slide * slides.clientWidth, behavior: 'smooth' })
+      }
+    }
     el.querySelectorAll<HTMLElement>('[data-group]').forEach(b => { b.onclick = () => { setActiveGroup(b.dataset.group!); render() } })
     const f = el.querySelector<HTMLFormElement>('#pf')
     if (f) {
@@ -75,8 +99,8 @@ export default function group(el: HTMLElement) {
       try {
         const d = await groupData(activeGroupId)
         const ds = distances(d.runs, d.sessions)
-        bestDist = ds.includes(100) ? 100 : ds[0] ?? null
-        best = new Map(bestDist ? bests(d.runs, d.sessions, bestDist).map(b => [b.user_id, b.time]) : [])
+        dists = [60, 100, 200, ...ds.filter(x => ![60, 100, 200].includes(x)).sort((a, b) => a - b)]
+        bestBy = new Map(dists.map(x => [x, new Map(bests(d.runs, d.sessions, x).map(b => [b.user_id, b.time]))]))
         render()
       } catch { /* Bestzeiten sind optional */ }
     }
