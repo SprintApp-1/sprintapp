@@ -1,4 +1,6 @@
-import { $, esc } from '../lib/dom'
+import { $, esc, num } from '../lib/dom'
+import { bests, distances, groupData } from '../lib/stats'
+import { fmtM } from '../lib/forms'
 import { go } from '../lib/router'
 import { errorText, logout, profile } from '../lib/user'
 import { activeGroupId, colorFor, createGroup, joinGroup, leaveGroup, myGroups, renameGroup, setActiveGroup, type Group } from '../lib/groups'
@@ -9,6 +11,8 @@ export default function group(el: HTMLElement) {
   let groups: Group[] = []
   let panel: 'none' | 'new' | 'join' | 'rename' = 'none'
   let msg = ''
+  let best = new Map<string, number>()
+  let bestDist: number | null = null
 
   const render = () => {
     const g = groups.find(x => x.id === activeGroupId)
@@ -19,8 +23,8 @@ export default function group(el: HTMLElement) {
   ${panel === 'rename' ? form('Neuer Name', g.name, 'Speichern') : ''}
   <div class="card">
    <h2 style="margin-top:0">Mitglieder</h2>
-   ${g.members.map(m => `<div class="row" style="margin:8px 0"><div class="av" style="background:${colorFor(m.user_id)}">${esc(m.name[0]?.toUpperCase() ?? '?')}</div><div class="grow">${esc(m.name)}${m.role === 'admin' ? ' <span class="muted">· Admin</span>' : ''}</div><span class="t muted">–</span></div>`).join('')}
-   <p class="muted">Bestzeiten über 100 m folgen mit den ersten Läufen</p>
+   ${g.members.map(m => `<div class="row" style="margin:8px 0"><div class="av" style="background:${colorFor(m.user_id)}">${esc(m.name[0]?.toUpperCase() ?? '?')}</div><div class="grow">${esc(m.name)}${m.role === 'admin' ? ' <span class="muted">· Admin</span>' : ''}</div><span class="t${best.has(m.user_id) ? '' : ' muted'}">${best.has(m.user_id) ? num(best.get(m.user_id)!) : '–'}</span></div>`).join('')}
+   <p class="muted">${bestDist ? 'Bestzeiten über ' + fmtM(bestDist) : 'Bestzeiten erscheinen nach der ersten Session'}</p>
   </div>
   <button class="pri full" data-go="session">Neue Session starten</button>` : `
   <h1>Hallo ${esc(profile?.name ?? '')}!</h1>
@@ -66,6 +70,16 @@ export default function group(el: HTMLElement) {
   const refresh = async () => {
     try { groups = await myGroups() } catch (e) { msg = errorText(e) }
     render()
+    // Bestzeiten der aktiven Gruppe ueber die meistgelaufene Distanz (100 m bevorzugt)
+    if (activeGroupId) {
+      try {
+        const d = await groupData(activeGroupId)
+        const ds = distances(d.runs, d.sessions)
+        bestDist = ds.includes(100) ? 100 : ds[0] ?? null
+        best = new Map(bestDist ? bests(d.runs, d.sessions, bestDist).map(b => [b.user_id, b.time]) : [])
+        render()
+      } catch { /* Bestzeiten sind optional */ }
+    }
   }
 
   el.innerHTML = '<p class="muted" style="margin-top:20px">Lädt …</p>'

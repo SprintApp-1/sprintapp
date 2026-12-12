@@ -13,8 +13,8 @@ Reihenfolge = Abhängigkeiten. Jedes Ticket ist einzeln testbar.
 | 04 | [Geräte-Sync Start/Ziel](04-geraete-sync.md) | erledigt |
 | 05 | [Startgerät: Kommandos und Schuss](05-startgeraet.md) | erledigt |
 | 06 | [Zielgerät: Video und Zeitmessung](06-zielgeraet.md) | erledigt |
-| 07 | [Zeiten zuweisen, Bestzeiten, Statistik](07-statistik.md) | offen |
-| 08 | [Wetter per Standort](08-wetter.md) | offen |
+| 07 | [Zeiten zuweisen, Bestzeiten, Statistik](07-statistik.md) | erledigt |
+| 08 | [Wetter per Standort](08-wetter.md) | erledigt |
 | 09 | Automatische Zielerkennung per Kamera | später |
 
 Zielerkennung: erst Tippen + Video, automatische Erkennung wird in 06 vorbereitet und direkt nach der fertigen App umgesetzt (Ticket 09).

@@ -1,7 +1,9 @@
 import { $ } from '../lib/dom'
 import { forms, curForm, fmtM, selectForm, addForm, removeForm } from '../lib/forms'
 import { activeGroupId } from '../lib/groups'
-import { joinSession, startSession } from '../lib/current'
+import { current, joinSession, startSession } from '../lib/current'
+import { currentSpot, weatherText } from '../lib/weather'
+import { supabase } from '../lib/supabase'
 import { go } from '../lib/router'
 import { errorText } from '../lib/user'
 
@@ -14,8 +16,8 @@ export default function session(el: HTMLElement) {
   el.innerHTML = `
   <h1>Neue Session</h1>
   <div class="card">
-   <div class="row"><div><b>Sportplatz Nord</b><div class="muted">${when}</div></div>
-   <span class="chip"><span>☀ 11 °C · Wind 14 km/h · trocken</span></span></div>
+   <div class="row"><div><b id="place">Standort wird ermittelt …</b><div class="muted">${when}</div></div>
+   <span class="chip"><span id="wx">…</span></span></div>
    <div class="muted" style="margin-top:8px">Wetter und Standort werden automatisch zur Session gespeichert.</div>
   </div>
   <h2>Sprintform</h2>
@@ -38,13 +40,23 @@ export default function session(el: HTMLElement) {
   </form>
   <p class="note" id="smsg" role="status" style="color:var(--bad)"></p>`
 
+  // Ort und Wetter anzeigen und spaeter an die Session haengen
+  const spot = currentSpot()
+  spot.then(p => { $('#place', el).textContent = p.place; $('#wx', el).textContent = weatherText(p.weather, true) })
+    .catch(() => { $('#place', el).textContent = 'Ohne Standort'; $('#wx', el).textContent = 'Wetter unbekannt' })
+
   const smsg = (t: string) => { $('#smsg', el).textContent = t }
   const busy = (b: boolean) => { el.querySelectorAll<HTMLButtonElement>('#as-start,#as-goal,#codeform button').forEach(x => { x.disabled = b || !activeGroupId }) }
   busy(false)
   $('#as-start', el).onclick = async () => {
     if (!activeGroupId) return
     busy(true); smsg('')
-    try { await startSession(activeGroupId, curForm); go('start') } catch (e) { smsg(errorText(e)) } finally { busy(false) }
+    try {
+      await startSession(activeGroupId, curForm)
+      const sid = current!.id
+      spot.then(p => supabase?.rpc('set_session_weather', { sid, place_name: p.place, la: p.lat, lo: p.lon, w: p.weather })).catch(() => {})
+      go('start')
+    } catch (e) { smsg(errorText(e)) } finally { busy(false) }
   }
   $('#as-goal', el).onclick = () => {
     const f = $('#codeform', el)

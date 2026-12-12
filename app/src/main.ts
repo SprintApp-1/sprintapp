@@ -33,8 +33,8 @@ setGuard(name => {
 })
 
 const banner = $('#banner')
-banner.hidden = false
-banner.textContent = supabase ? 'Vorschau: Sessions und Zeiten sind noch Platzhalter' : 'Keine Verbindung zum Server eingerichtet'
+banner.hidden = !!supabase
+banner.textContent = 'Keine Verbindung zum Server eingerichtet'
 
 restore().finally(() => {
   showUser()
