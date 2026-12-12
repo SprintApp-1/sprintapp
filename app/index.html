@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1420">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Sprints messen mit zwei Handys">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700;800&display=swap">
+<title>Sprintapp</title>
+</head>
+<body>
+<div class="phone">
+ <div class="top"><div class="logo">Sprint<b>app</b></div><span class="chip" id="who">nicht angemeldet</span></div>
+ <div class="banner" id="banner" hidden></div>
+ <main id="view"></main>
+ <nav class="tabs" id="tabs" hidden>
+  <button data-go="group"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><circle cx="17" cy="9" r="2.5"/></svg>Gruppe</button>
+  <button data-go="session"><svg viewBox="0 0 24 24"><path d="M5 4v17M5 5h12l-2 4 2 4H5"/></svg>Sprint</button>
+  <button data-go="stats"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Statistik</button>
+  <button data-go="hist"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Sessions</button>
+ </nav>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

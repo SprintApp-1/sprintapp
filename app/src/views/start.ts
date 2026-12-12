@@ -1,0 +1,165 @@
+import { $, $$, load, save, num } from '../lib/dom'
+import { actx, beep, gunshot } from '../lib/audio'
+import { curForm, fmtM } from '../lib/forms'
+
+const PREFS = 'sprintapp.start'
+const F_MAX = 10
+const SYNC = '4 8 2 7'
+
+type Prefs = { marks?: number; set?: number; min?: number; max?: number; scale?: number }
+
+export default function start(el: HTMLElement) {
+  el.innerHTML = `
+  <div class="row"><h1>Startgerät</h1><span class="chip" id="linkchip"></span></div>
+  <p class="sub">${fmtM(curForm)}</p>
+  <div class="stage" id="stage"></div>
+  <button class="pri full" id="fire" style="font-size:18px;padding:18px">Kommando starten</button>
+  <p class="note" id="linknote">Bitte verbinde ein Zielgerät</p>
+  <div class="card" style="margin-top:10px">
+   ${stepper('t-marks', 'On your marks', '1,0', 'Wartezeit ab „Kommando starten“ bis zum Ton')}
+   ${stepper('t-set', 'Set', '6,0', 'Wartezeit von On your marks bis Set')}
+   <div class="sl">
+    <div class="row"><label>Start</label><span class="val" id="o-rand"></span></div>
+    <div class="dual">
+     <div class="track"></div><div class="fill" id="dualfill"></div>
+     <input type="range" id="t-min" min="0" max="3" step="0.05" value="0.8" aria-label="kürzeste Pause">
+     <input type="range" id="t-max" min="0" max="3" step="0.05" value="1.6" aria-label="längste Pause">
+     <div class="ends"><span>0 s</span><span class="tweak" id="maxend" tabindex="0" title="Skalenende ändern">3 s</span></div>
+    </div>
+    <div class="hint" style="margin-top:22px">Zufällige Pause zwischen Set und Schuss</div>
+   </div>
+  </div>`
+
+  const inp = (id: string) => $<HTMLInputElement>('#' + id, el)
+  const sv = (id: string) => +inp(id).value
+  const secs = (v: number) => num(v) + ' s'
+  const word = (t: string, c: string, s?: string) => {
+    $('#stage', el).innerHTML = `<div><div class="word" style="color:${c}">${t}</div>${s ? `<div class="muted" style="margin-top:6px">${s}</div>` : ''}</div>`
+  }
+  word('Bereit', 'var(--muted)', 'Läufer in den Startblock')
+
+  // Kopplung kommt mit Ticket 04. Bis dahin gilt das Ziel als verbunden.
+  const setLinked = (v: boolean) => {
+    const c = $('#linkchip', el)
+    c.className = 'chip' + (v ? ' ok' : '')
+    c.innerHTML = v ? '● Ziel verbunden' : `Sync-Code <b style="color:var(--go);letter-spacing:.1em">${SYNC}</b>`
+    $<HTMLButtonElement>('#fire', el).disabled = !v
+    $('#linknote', el).hidden = v
+  }
+  setLinked(true)
+
+  // Eingabefelder mit Minus und Plus, Schrittweite eine Sekunde
+  const fieldVal = (id: string) => {
+    const v = parseFloat(inp(id).value.replace(',', '.'))
+    return isNaN(v) ? 0 : Math.min(F_MAX, Math.max(0, v))
+  }
+  const savePrefs = () =>
+    save(PREFS, { marks: fieldVal('t-marks'), set: fieldVal('t-set'), min: sv('t-min'), max: sv('t-max'), scale: +inp('t-max').max })
+  const setField = (id: string, v: number, quiet?: boolean) => {
+    inp(id).value = num(Math.round(Math.min(F_MAX, Math.max(0, v)) * 10) / 10, 1)
+    if (!quiet) savePrefs()
+  }
+
+  $$('.pm', el).forEach(b => { b.onclick = () => setField(b.dataset.for!, fieldVal(b.dataset.for!) + +b.dataset.d!) })
+  $$<HTMLInputElement>('.step input', el).forEach(i => {
+    i.onblur = () => setField(i.id, fieldVal(i.id))
+    i.onkeydown = e => { if (e.key === 'Enter') i.blur() }
+  })
+
+  // Doppelregler: eine Leiste, die Spanne dazwischen ist markiert
+  const syncTiming = (src?: string) => {
+    let min = sv('t-min'), max = sv('t-max')
+    if (src === 'min' && min > max) { max = min; inp('t-max').value = String(max) }
+    if (src === 'max' && max < min) { min = max; inp('t-min').value = String(min) }
+    $('#o-rand', el).textContent = num(min) + ' – ' + secs(max)
+    const T = 22, M = +inp('t-max').max, a = min / M, b = max / M, f = $('#dualfill', el)
+    f.style.left = `calc(${a * 100}% + ${(0.5 - a) * T}px)`
+    f.style.width = `calc(${(b - a) * 100}% + ${(a - b) * T}px)`
+    inp('t-min').style.zIndex = min > M / 2 ? '5' : '3'
+    if (src) savePrefs()
+  }
+
+  // Skalenende der Leiste, klein am Rand und anklickbar
+  const fmtS = (M: number) => (M % 1 ? num(M, 1) : String(M)) + ' s'
+  const applyScale = (M: number) => {
+    M = Math.min(20, Math.max(0.5, Math.round(M * 10) / 10))
+    inp('t-min').max = String(M); inp('t-max').max = String(M)
+    if (sv('t-min') > M) inp('t-min').value = String(M)
+    if (sv('t-max') > M) inp('t-max').value = String(M)
+    $('#maxend', el).textContent = fmtS(M)
+  }
+  const editScale = () => {
+    const sp = $('#maxend', el)
+    if (sp.querySelector('input')) return
+    const cur = +inp('t-max').max
+    sp.innerHTML = '<input type="text" inputmode="decimal" aria-label="Skalenende in Sekunden">'
+    const i = sp.querySelector('input')!
+    i.value = String(cur).replace('.', ','); i.focus(); i.select()
+    let done = false
+    const finish = (keep: boolean) => {
+      if (done) return
+      done = true
+      const v = keep ? parseFloat(i.value.replace(',', '.').replace(/[^0-9.]/g, '')) : NaN
+      applyScale(isNaN(v) || v <= 0 ? cur : v)
+      syncTiming('scale')
+    }
+    i.onblur = () => finish(true)
+    i.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation()
+        if (e.key === 'Enter') i.blur(); else finish(false)
+      }
+    }
+  }
+  $('#maxend', el).onclick = editScale
+  $('#maxend', el).onkeydown = e => {
+    if (e.target === $('#maxend', el) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); editScale() }
+  }
+  inp('t-min').oninput = () => syncTiming('min')
+  inp('t-max').oninput = () => syncTiming('max')
+
+  // Gespeicherte Einstellungen laden
+  const o = load<Prefs>(PREFS, {})
+  const ok = (v: unknown): v is number => typeof v === 'number' && isFinite(v)
+  if (ok(o.scale)) applyScale(o.scale)
+  const M = +inp('t-max').max
+  if (ok(o.marks)) setField('t-marks', o.marks, true)
+  if (ok(o.set)) setField('t-set', o.set, true)
+  if (ok(o.min) && ok(o.max)) {
+    const a = Math.min(Math.max(0, o.min), M), b = Math.min(Math.max(0, o.max), M)
+    inp('t-min').value = String(Math.min(a, b)); inp('t-max').value = String(Math.max(a, b))
+  }
+  syncTiming()
+
+  // Ablauf: On your marks, Set, zufaellige Pause, Schuss
+  let seq: number[] = []
+  $('#fire', el).onclick = () => {
+    seq.forEach(clearTimeout)
+    actx()
+    const tM = fieldVal('t-marks') * 1000, tS = fieldVal('t-set') * 1000
+    let min = sv('t-min'), max = sv('t-max')
+    if (min > max) [min, max] = [max, min]
+    const pause = (min + Math.random() * (max - min)) * 1000
+    word('Bereit', 'var(--muted)', 'Ansage läuft')
+    seq = [
+      window.setTimeout(() => { word('On your marks', 'var(--text)', 'Läufer in den Startblock'); beep(440, 0.2) }, tM),
+      window.setTimeout(() => { word('Set', 'var(--go)', 'Pause ' + secs(pause / 1000)); beep(660, 0.2) }, tM + tS),
+      window.setTimeout(() => { word('Peng!', 'var(--bad)', 'Startzeit an Zielgerät gesendet'); gunshot() }, tM + tS + pause),
+      window.setTimeout(() => word('Bereit', 'var(--muted)', 'Nächster Lauf möglich'), tM + tS + pause + 3200)
+    ]
+  }
+
+  return () => seq.forEach(clearTimeout)
+}
+
+function stepper(id: string, label: string, def: string, hint: string) {
+  return `<div class="sl">
+    <label for="${id}">${label}</label>
+    <div class="step">
+     <button type="button" class="pm" data-for="${id}" data-d="-1" aria-label="${label} eine Sekunde früher">−</button>
+     <div class="field"><input type="text" inputmode="decimal" id="${id}" value="${def}"><span class="unit">s</span></div>
+     <button type="button" class="pm" data-for="${id}" data-d="1" aria-label="${label} eine Sekunde später">+</button>
+    </div>
+    <div class="hint">${hint}</div>
+   </div>`
+}

@@ -7,7 +7,7 @@ Reihenfolge = Abhängigkeiten. Jedes Ticket ist einzeln testbar.
 
 | # | Ticket | Status |
 |---|--------|--------|
-| 01 | [Grundgerüst PWA](01-grundgeruest.md) | offen |
+| 01 | [Grundgerüst PWA](01-grundgeruest.md) | erledigt |
 | 02 | [Accounts per Einladungs-Key](02-accounts.md) | offen |
 | 03 | [Gruppen](03-gruppen.md) | offen |
 | 04 | [Geräte-Sync Start/Ziel](04-geraete-sync.md) | offen |
