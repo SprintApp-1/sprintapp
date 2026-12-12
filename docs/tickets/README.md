@@ -15,5 +15,6 @@ Reihenfolge = Abhängigkeiten. Jedes Ticket ist einzeln testbar.
 | 06 | [Zielgerät: Video und Zeitmessung](06-zielgeraet.md) | offen |
 | 07 | [Zeiten zuweisen, Bestzeiten, Statistik](07-statistik.md) | offen |
 | 08 | [Wetter per Standort](08-wetter.md) | offen |
+| 09 | Automatische Zielerkennung per Kamera | später |
 
-Offene Frage: Zielerkennung automatisch per Kamera oder zuerst Tippen + Video zum Nachprüfen (betrifft 06).
+Zielerkennung: erst Tippen + Video, automatische Erkennung wird in 06 vorbereitet und direkt nach der fertigen App umgesetzt (Ticket 09).
