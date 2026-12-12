@@ -112,3 +112,12 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .lap button{padding:6px 12px;font-size:13px}
 .review .nav{display:flex;gap:8px;margin-top:10px}
 .review .nav button{flex:1;font-size:20px;padding:10px}
+.tl{position:relative;margin:12px 0 4px}
+.tl .ticks{position:relative;height:14px}
+.tl .ticks i{position:absolute;top:0;width:3px;height:14px;margin-left:-1.5px;border-radius:2px;background:var(--go)}
+.tl .ticks i.auto{background:var(--finish)}
+.tl .ticks i.sel{height:18px;top:-2px;box-shadow:0 0 0 2px var(--text)}
+.marker{cursor:pointer}
+.marker.sel{border-color:var(--go)}
+.marker .tools{display:flex;gap:6px;margin-top:8px}
+.marker .tools button{flex:1;padding:8px 6px;font-size:13px}
