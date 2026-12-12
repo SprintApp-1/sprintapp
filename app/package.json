@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node src/lib/clock.test.ts"
+    "test": "node src/lib/clock.test.ts && node src/lib/strip.test.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

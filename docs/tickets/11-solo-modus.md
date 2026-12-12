@@ -19,3 +19,5 @@
 **Technik:** Start- und Ziellogik in einer Ansicht ohne `Link`; Schusszeitpunkt = lokaler Zeitpunkt der Tonausgabe (mit `AudioContext.outputLatency`). Session in der Datenbank wie gehabt, kein Sync-Code nötig.
 
 **SQL nötig:** nein.
+
+**Status:** erledigt. Ablauf: Vorlauf (5/10/20/30 s, letzte 3 s Piepton), On your marks, nach 5 s Set, nach 1,5–2,5 s Schuss. Danach Zeitstrahl wie Ticket 09. „Session beenden“ schließt die Session.

@@ -24,6 +24,7 @@ const ERRORS: Record<string, string> = {
   no_free_code: 'Gerade ist kein Sync-Code frei. Bitte gleich nochmal.',
   runner_not_in_group: 'Eine Person ist nicht in der Gruppe dieser Session.',
   runs_invalid: 'Diese Zeiten sind ungültig.',
+  not_allowed: 'Diese Zeit darf nur ändern, wer sie gespeichert oder die Session angelegt hat, oder ein Admin.',
   sync_code_invalid: 'Zu diesem Code gibt es keine offene Session in deinen Gruppen.',
   'Invalid login credentials': 'Dieser Key ist unbekannt.'
 }

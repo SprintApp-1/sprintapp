@@ -18,3 +18,5 @@
 **Grenze:** Das Video gibt es nur, wenn es aufs Handy gespeichert wurde. Nachträglich Bild für Bild nachmessen geht in der App deshalb nicht.
 
 **SQL nötig:** ja, eine Migration im SQL Editor.
+
+**Status:** erledigt. Die Detailansicht öffnet sich per Tippen auf eine Session in „Sessions“. Bearbeitet wird nur, was die Rechte erlauben; der Server prüft es zusätzlich.

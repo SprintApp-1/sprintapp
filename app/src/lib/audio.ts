@@ -41,6 +41,16 @@ export function gunshot() {
   } catch { /* kein Audio */ }
 }
 
+/** iOS spricht nur, wenn die erste Ansage aus einem Tippen kommt: stumme Ansage zum Freischalten */
+export function unlockSpeech() {
+  actx()
+  const s = window.speechSynthesis
+  if (!s) return
+  const u = new SpeechSynthesisUtterance(' ')
+  u.volume = 0
+  s.speak(u)
+}
+
 /** Kommando ansagen (englisch wie im Wettkampf). Ohne Sprachausgabe gibt es einen Piepton. */
 export function say(text: string, fallbackHz: number) {
   const s = window.speechSynthesis

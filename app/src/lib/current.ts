@@ -2,7 +2,7 @@ import { supabase } from './supabase'
 import type { Role } from './link'
 
 // Die laufende Session auf diesem Geraet. Ueberlebt ein Neuladen der Seite.
-export type Current = { id: string; code: string; distance: number; group_id: string; role: Role; runs: Run[] }
+export type Current = { id: string; code: string; distance: number; group_id: string; role: Role | 'solo'; runs: Run[] }
 export type Run = { t: number; u: string | null }
 
 const KEY = 'sprintapp.current'
@@ -29,6 +29,12 @@ export async function startSession(groupId: string, distance: number) {
   if (error) throw error
   const r = data as Row
   saveCurrent({ id: r.id, code: r.sync_code, distance: Number(r.distance), group_id: r.group_id, role: 'start', runs: [] })
+}
+
+/** Solo: ein Handy am Ziel gibt Kommandos und misst. Kein Sync-Code noetig. */
+export async function startSolo(groupId: string, distance: number) {
+  await startSession(groupId, distance)
+  saveCurrent({ ...current!, role: 'solo' })
 }
 
 /** Zielgeraet: Session zum Sync-Code finden */
