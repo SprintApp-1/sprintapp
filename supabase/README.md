@@ -12,3 +12,4 @@ Die SQL-Dateien in `migrations/` werden der Reihe nach im Supabase-Dashboard unt
 | Datei | Inhalt |
 |-------|--------|
 | `0001_accounts.sql` | Profile, Einladungs-Keys, Registrierung, Admin. Gibt am Ende den ersten Einladungs-Key aus. Wer sich als Erstes registriert, wird Admin. |
+| `0002_groups.sql` | Gruppen, Mitglieder, Beitreten per Gruppen-Code |
