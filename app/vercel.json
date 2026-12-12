@@ -1,0 +1,6 @@
+{
+  "installCommand": "if [ -d app ]; then cd app; fi; npm ci",
+  "buildCommand": "if [ -d app ]; then cd app && npm run build && cp -r dist ../dist; else npm run build; fi",
+  "outputDirectory": "dist",
+  "rewrites": [{ "source": "/((?!assets/|.*\\.).*)", "destination": "/index.html" }]
+}
