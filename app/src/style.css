@@ -2,9 +2,10 @@
 :root{--bg:#0e1420;--panel:#172033;--panel2:#1f2b42;--line:#2c3a56;--text:#eef2fa;--muted:#8d9bb8;--go:#ffb400;--finish:#35d0e6;--ok:#4fd18b;--bad:#ff6b6b;
 --display:'Barlow Condensed','Arial Narrow',sans-serif;--body:'Barlow',system-ui,sans-serif;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
-html,body{height:100%}
-body{background:#080c14;color:var(--text);font:15px/1.4 var(--body);display:flex;justify-content:center;overscroll-behavior:none}
-.phone{width:100%;max-width:480px;height:100%;height:100dvh;background:var(--bg);display:flex;flex-direction:column;overflow:hidden;position:relative}
+/* Die Seite selbst scrollt nie (kein Wackeln auf dem iPhone), nur der Inhalt in main */
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;background:#080c14;color:var(--text);font:15px/1.4 var(--body);display:flex;justify-content:center;-webkit-text-size-adjust:100%;touch-action:manipulation}
+.phone{width:100%;max-width:480px;height:100%;background:var(--bg);display:flex;flex-direction:column;overflow:hidden;position:relative}
 @media (min-width:600px){body{align-items:center;padding:12px}.phone{height:min(860px,calc(100dvh - 24px));border-radius:34px;border:1px solid var(--line)}}
 .top{padding:calc(16px + env(safe-area-inset-top)) 18px 8px;display:flex;align-items:center;justify-content:space-between}
 .logo{font:800 22px var(--display);letter-spacing:.06em;text-transform:uppercase}
@@ -13,7 +14,7 @@ body{background:#080c14;color:var(--text);font:15px/1.4 var(--body);display:flex
 .chip.on{background:var(--go);color:#1a1200;font-weight:600}
 .chip.fin{background:rgba(53,208,230,.15);color:var(--finish)}
 .chip.ok{background:rgba(79,209,139,.15);color:var(--ok)}
-main{flex:1;overflow-y:auto;padding:6px 18px 18px}
+main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px 18px 18px}
 h1{font:800 34px/1 var(--display);text-transform:uppercase;margin:8px 0 4px}
 h2{font:700 13px var(--body);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:20px 0 8px}
 p.sub{color:var(--muted);margin-bottom:14px}

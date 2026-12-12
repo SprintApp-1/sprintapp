@@ -23,5 +23,6 @@ Reihenfolge = Abhängigkeiten. Jedes Ticket ist einzeln testbar.
 | 14 | [Session mit Arena, Wetter, Wind und Boden](14-session-arena-wetter.md) | offen |
 | 15 | [Windbereinigte Zeit (optional)](15-windbereinigt.md) | offen |
 | 16 | [Offline-Modus für „Allein“](16-offline-allein.md) | offen |
+| 17 | [Seite wackelt nicht, Icon ohne Rand](17-scrollen-icon.md) | erledigt |
 
 Zielerkennung: erst Tippen + Video, automatische Erkennung wird in 06 vorbereitet und direkt nach der fertigen App umgesetzt (Ticket 09).
