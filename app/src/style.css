@@ -102,3 +102,13 @@ th{color:var(--muted);font-weight:500;font-size:12px}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .note{font-size:12px;color:var(--muted);text-align:center;margin-top:8px}
 .banner{font-size:12px;text-align:center;padding:6px 10px;background:rgba(255,180,0,.12);color:var(--go)}
+.cam video,.cam .shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam .line{z-index:2;touch-action:none}
+.cam .tag{z-index:3}
+.cam.drag{cursor:ew-resize}
+.cam .hint{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:12px;color:#fffc;z-index:3;text-shadow:0 1px 3px #000}
+.lap{display:flex;align-items:center;gap:10px;margin:6px 0}
+.lap .grow{color:var(--muted)}
+.lap button{padding:6px 12px;font-size:13px}
+.review .nav{display:flex;gap:8px;margin-top:10px}
+.review .nav button{flex:1;font-size:20px;padding:10px}

@@ -40,3 +40,17 @@ export function gunshot() {
     n.start(t); o.start(t); o.stop(t + 0.3)
   } catch { /* kein Audio */ }
 }
+
+/** Kommando ansagen (englisch wie im Wettkampf). Ohne Sprachausgabe gibt es einen Piepton. */
+export function say(text: string, fallbackHz: number) {
+  const s = window.speechSynthesis
+  if (!s) { beep(fallbackHz, 0.2); return }
+  s.cancel()
+  const u = new SpeechSynthesisUtterance(text)
+  u.lang = 'en-GB'
+  u.rate = 0.9
+  const v = s.getVoices().find(x => x.lang === 'en-GB') || s.getVoices().find(x => x.lang.startsWith('en'))
+  if (v) u.voice = v
+  else if (!s.getVoices().length) beep(fallbackHz, 0.2)
+  s.speak(u)
+}
