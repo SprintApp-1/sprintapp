@@ -1,5 +1,9 @@
 import { $ } from '../lib/dom'
 import { forms, curForm, fmtM, selectForm, addForm, removeForm } from '../lib/forms'
+import { activeGroupId } from '../lib/groups'
+import { joinSession, startSession } from '../lib/current'
+import { go } from '../lib/router'
+import { errorText } from '../lib/user'
 
 const PEN = '<svg viewBox="0 0 24 24"><path d="M4 20h4L18.4 9.6a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.6 8.4l3 3"/></svg>'
 
@@ -25,9 +29,33 @@ export default function session(el: HTMLElement) {
    <div class="hint" id="formhint">Über das × entfernst du eine Distanz.</div>
   </div>
   <h2>Dieses Handy ist</h2>
-  <button class="pri full" data-go="start">Startgerät · Kommando und Schuss</button>
-  <button class="full" style="margin-top:8px;background:rgba(53,208,230,.15);color:var(--finish)" data-go="goal">Zielgerät · filmt die Ziellinie</button>
-  <div class="card" style="margin-top:14px"><div class="row"><span>Sync-Code für das zweite Handy</span><b class="t" style="color:var(--go)">4 8 2 7</b></div></div>`
+  ${activeGroupId ? '' : '<p class="note" style="color:var(--bad);margin-bottom:10px">Tritt zuerst einer Gruppe bei oder leg eine an.</p>'}
+  <button class="pri full" id="as-start">Startgerät · Kommando und Schuss</button>
+  <button class="full" id="as-goal" style="margin-top:8px;background:rgba(53,208,230,.15);color:var(--finish)">Zielgerät · filmt die Ziellinie</button>
+  <form class="card" id="codeform" hidden style="margin-top:12px">
+   <label class="muted" for="code">Sync-Code vom Startgerät</label>
+   <div class="addrow" style="margin-top:6px"><div class="field"><input id="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="off" placeholder="0 0 0 0" style="text-align:center;letter-spacing:.3em"></div><button class="pri" type="submit">Verbinden</button></div>
+  </form>
+  <p class="note" id="smsg" role="status" style="color:var(--bad)"></p>`
+
+  const smsg = (t: string) => { $('#smsg', el).textContent = t }
+  const busy = (b: boolean) => { el.querySelectorAll<HTMLButtonElement>('#as-start,#as-goal,#codeform button').forEach(x => { x.disabled = b || !activeGroupId }) }
+  busy(false)
+  $('#as-start', el).onclick = async () => {
+    if (!activeGroupId) return
+    busy(true); smsg('')
+    try { await startSession(activeGroupId, curForm); go('start') } catch (e) { smsg(errorText(e)) } finally { busy(false) }
+  }
+  $('#as-goal', el).onclick = () => {
+    const f = $('#codeform', el)
+    f.hidden = !f.hidden
+    if (!f.hidden) $('#code', el).focus()
+  }
+  $<HTMLFormElement>('#codeform', el).onsubmit = async e => {
+    e.preventDefault()
+    busy(true); smsg('')
+    try { await joinSession($<HTMLInputElement>('#code', el).value); go('goal') } catch (err) { smsg(errorText(err)) } finally { busy(false) }
+  }
 
   const edit = $('#formedit', el)
   const hint = (t: string) => { $('#formhint', el).textContent = t }

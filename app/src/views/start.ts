@@ -1,17 +1,23 @@
 import { $, $$, load, save, num } from '../lib/dom'
 import { actx, beep, gunshot } from '../lib/audio'
-import { curForm, fmtM } from '../lib/forms'
+import { fmtM } from '../lib/forms'
+import { current, fmtCode, saveCurrent } from '../lib/current'
+import { Link, type LinkState } from '../lib/link'
+import { now } from '../lib/clock'
+import { go } from '../lib/router'
+import { supabase } from '../lib/supabase'
 
 const PREFS = 'sprintapp.start'
 const F_MAX = 10
-const SYNC = '4 8 2 7'
 
 type Prefs = { marks?: number; set?: number; min?: number; max?: number; scale?: number }
 
 export default function start(el: HTMLElement) {
+  const cur = current
+  if (!cur || cur.role !== 'start') { go('session'); return }
   el.innerHTML = `
   <div class="row"><h1>Startgerät</h1><span class="chip" id="linkchip"></span></div>
-  <p class="sub">${fmtM(curForm)}</p>
+  <p class="sub">${fmtM(cur.distance)} · Sync-Code <b style="color:var(--go);letter-spacing:.1em">${fmtCode(cur.code)}</b></p>
   <div class="stage" id="stage"></div>
   <button class="pri full" id="fire" style="font-size:18px;padding:18px">Kommando starten</button>
   <p class="note" id="linknote">Bitte verbinde ein Zielgerät</p>
@@ -28,7 +34,8 @@ export default function start(el: HTMLElement) {
     </div>
     <div class="hint" style="margin-top:22px">Zufällige Pause zwischen Set und Schuss</div>
    </div>
-  </div>`
+  </div>
+  <button class="ghost full" id="end" style="margin-top:8px">Session beenden</button>`
 
   const inp = (id: string) => $<HTMLInputElement>('#' + id, el)
   const sv = (id: string) => +inp(id).value
@@ -38,15 +45,22 @@ export default function start(el: HTMLElement) {
   }
   word('Bereit', 'var(--muted)', 'Läufer in den Startblock')
 
-  // Kopplung kommt mit Ticket 04. Bis dahin gilt das Ziel als verbunden.
-  const setLinked = (v: boolean) => {
+  // Kommando erst, wenn das Zielgeraet verbunden und die Uhren abgeglichen sind
+  let running = false
+  const showLink = (s: LinkState) => {
+    const v = s.peer && s.synced
     const c = $('#linkchip', el)
     c.className = 'chip' + (v ? ' ok' : '')
-    c.innerHTML = v ? '● Ziel verbunden' : `Sync-Code <b style="color:var(--go);letter-spacing:.1em">${SYNC}</b>`
-    $<HTMLButtonElement>('#fire', el).disabled = !v
+    c.innerHTML = v ? `● Ziel verbunden · ±${Math.round(s.err ?? 0)} ms`
+      : s.peer ? 'Uhren werden abgeglichen …'
+      : `Sync-Code <b style="color:var(--go);letter-spacing:.1em">${fmtCode(cur.code)}</b>`
+    $<HTMLButtonElement>('#fire', el).disabled = !v && !running
     $('#linknote', el).hidden = v
+    $('#linknote', el).textContent = s.peer ? 'Zielgerät verbunden, Uhren werden abgeglichen' : 'Gib am Zielgerät den Sync-Code ein'
   }
-  setLinked(true)
+  let link: Link
+  try { link = new Link('start', cur.id, showLink) } catch (e) { $('#linknote', el).textContent = String(e instanceof Error ? e.message : e); return }
+  showLink(link.state)
 
   // Eingabefelder mit Minus und Plus, Schrittweite eine Sekunde
   const fieldVal = (id: string) => {
@@ -133,23 +147,47 @@ export default function start(el: HTMLElement) {
 
   // Ablauf: On your marks, Set, zufaellige Pause, Schuss
   let seq: number[] = []
-  $('#fire', el).onclick = () => {
+  const fire = $<HTMLButtonElement>('#fire', el)
+  const done = () => { running = false; fire.textContent = 'Kommando starten'; fire.classList.add('pri'); showLink(link.state) }
+  fire.onclick = () => {
     seq.forEach(clearTimeout)
-    actx()
+    if (running) {
+      link.send({ k: 'cmd', w: 'abort' })
+      word('Abgebrochen', 'var(--bad)', 'Läufer zurück an den Start')
+      done()
+      return
+    }
+    running = true
+    fire.textContent = 'Abbrechen'; fire.classList.remove('pri')
+    const ctx = actx()
     const tM = fieldVal('t-marks') * 1000, tS = fieldVal('t-set') * 1000
     let min = sv('t-min'), max = sv('t-max')
     if (min > max) [min, max] = [max, min]
     const pause = (min + Math.random() * (max - min)) * 1000
     word('Bereit', 'var(--muted)', 'Ansage läuft')
     seq = [
-      window.setTimeout(() => { word('On your marks', 'var(--text)', 'Läufer in den Startblock'); beep(440, 0.2) }, tM),
-      window.setTimeout(() => { word('Set', 'var(--go)', 'Pause ' + secs(pause / 1000)); beep(660, 0.2) }, tM + tS),
-      window.setTimeout(() => { word('Peng!', 'var(--bad)', 'Startzeit an Zielgerät gesendet'); gunshot() }, tM + tS + pause),
+      window.setTimeout(() => { word('On your marks', 'var(--text)', 'Läufer in den Startblock'); beep(440, 0.2); link.send({ k: 'cmd', w: 'marks' }) }, tM),
+      window.setTimeout(() => { word('Set', 'var(--go)', 'Pause ' + secs(pause / 1000)); beep(660, 0.2); link.send({ k: 'cmd', w: 'set' }) }, tM + tS),
+      window.setTimeout(() => {
+        gunshot()
+        // Startzeit = wann der Knall aus dem Lautsprecher kommt
+        const lat = (ctx.outputLatency || ctx.baseLatency || 0) * 1000
+        link.send({ k: 'shot', t: now() + lat })
+        word('Peng!', 'var(--bad)', 'Startzeit an Zielgerät gesendet')
+        done()
+      }, tM + tS + pause),
       window.setTimeout(() => word('Bereit', 'var(--muted)', 'Nächster Lauf möglich'), tM + tS + pause + 3200)
     ]
   }
 
-  return () => seq.forEach(clearTimeout)
+  $('#end', el).onclick = async () => {
+    seq.forEach(clearTimeout)
+    if (supabase) await supabase.rpc('close_session', { sid: cur.id })
+    saveCurrent(null)
+    go('session')
+  }
+
+  return () => { seq.forEach(clearTimeout); link.close() }
 }
 
 function stepper(id: string, label: string, def: string, hint: string) {
