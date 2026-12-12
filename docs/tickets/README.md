@@ -16,5 +16,8 @@ Reihenfolge = Abhängigkeiten. Jedes Ticket ist einzeln testbar.
 | 07 | [Zeiten zuweisen, Bestzeiten, Statistik](07-statistik.md) | erledigt |
 | 08 | [Wetter per Standort](08-wetter.md) | erledigt |
 | 09 | [Zielerkennung und Video-Zeitstrahl](09-zielerkennung.md) | erledigt |
+| 10 | [Key-Eingabe tolerant machen](10-key-eingabe.md) | offen |
+| 11 | [Solo-Modus mit einem Handy](11-solo-modus.md) | offen |
+| 12 | [Zeiten einer Session bearbeiten](12-zeiten-bearbeiten.md) | offen |
 
 Zielerkennung: erst Tippen + Video, automatische Erkennung wird in 06 vorbereitet und direkt nach der fertigen App umgesetzt (Ticket 09).

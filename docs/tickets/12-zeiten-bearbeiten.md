@@ -1,0 +1,20 @@
+# 12 Zeiten einer gespeicherten Session bearbeiten
+
+**Stand heute:** Nicht möglich. Gespeicherte Zeiten lassen sich in der App weder ändern noch löschen; in der Datenbank ist Ändern für Nutzer gesperrt.
+
+**Ablauf**
+- In „Sessions“ eine Session antippen, Detailansicht mit allen Zeiten
+- Pro Zeit: Wert ändern (Hundertstel), Person ändern, löschen
+- Zeit nachtragen (z. B. per Hand gestoppt), Person wählen
+- Kennzeichen „bearbeitet“ an geänderten Zeiten, damit die Gruppe es sieht
+- Bestzeiten und Statistik rechnen danach automatisch neu
+
+**Wer darf bearbeiten (Vorschlag):** wer die Zeit gespeichert hat, wer die Session angelegt hat, und Admins. Andere Gruppenmitglieder sehen nur.
+
+**Technik**
+- Neue Migration `0006_runs_edit.sql`: Spalten `edited_at`, `edited_by`; RPCs `update_run`, `delete_run`, `add_run` mit Rechteprüfung und denselben Grenzen wie `save_runs`
+- Neue Ansicht „Session-Details“, erreichbar aus der Sessions-Liste
+
+**Grenze:** Das Video gibt es nur, wenn es aufs Handy gespeichert wurde. Nachträglich Bild für Bild nachmessen geht in der App deshalb nicht.
+
+**SQL nötig:** ja, eine Migration im SQL Editor.
