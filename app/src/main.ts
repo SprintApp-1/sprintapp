@@ -12,6 +12,7 @@ import goal from './views/goal'
 import assign from './views/assign'
 import stats from './views/stats'
 import hist from './views/hist'
+import sdetail from './views/sdetail'
 import admin from './views/admin'
 
 route('login', login, null)
@@ -22,6 +23,7 @@ route('goal', goal, 'session')
 route('assign', assign, 'session')
 route('stats', stats, 'stats')
 route('hist', hist, 'hist')
+route('sdetail', sdetail, 'hist')
 route('admin', admin, 'group')
 
 // Ohne Konto nur der Login, mit Konto kein Login. Admin-Bereich nur fuer Admins.

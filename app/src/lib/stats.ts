@@ -2,7 +2,8 @@ import { supabase } from './supabase'
 import type { Weather } from './weather'
 
 export type RunRow = { time: number; user_id: string; created_at: string; session_id: string }
-export type SessionRow = { id: string; distance: number; created_at: string; place: string | null; weather: Weather | null }
+export type SessionRow = { id: string; distance: number; created_at: string; place: string | null; weather: Weather | null; created_by: string | null; sync_code?: string }
+export type EditRun = { id: string; time: number; user_id: string; recorded_by: string | null; edited_at: string | null }
 
 function sb() {
   if (!supabase) throw new Error('Keine Verbindung zum Server eingerichtet.')
@@ -12,7 +13,7 @@ function sb() {
 /** Alle Sessions und Laeufe einer Gruppe (fuer eine Freundesgruppe klein genug, um im Browser zu rechnen) */
 export async function groupData(gid: string) {
   const { data: sessions, error: e1 } = await sb()
-    .from('sessions').select('id,distance,created_at,place,weather').eq('group_id', gid).order('created_at', { ascending: false })
+    .from('sessions').select('id,distance,created_at,place,weather,created_by,sync_code').eq('group_id', gid).order('created_at', { ascending: false })
   if (e1) throw e1
   const ids = (sessions ?? []).map(s => s.id)
   let runs: RunRow[] = []
@@ -21,6 +22,9 @@ export async function groupData(gid: string) {
     if (error) throw error
     runs = (data ?? []).map(r => ({ ...r, time: Number(r.time) }))
   }
+  // Nachgetragene Zeiten zaehlen am Tag der Session, nicht am Tag des Eintragens
+  const when = new Map((sessions ?? []).filter(s => s.sync_code === '----').map(s => [s.id, s.created_at as string]))
+  runs = runs.map(r => when.has(r.session_id) ? { ...r, created_at: when.get(r.session_id)! } : r)
   return { sessions: (sessions ?? []).map(s => ({ ...s, distance: Number(s.distance) })) as SessionRow[], runs }
 }
 
@@ -28,6 +32,49 @@ export async function saveRuns(sid: string, items: { user_id: string; time: numb
   const { data, error } = await sb().rpc('save_runs', { sid, items })
   if (error) throw error
   return data as number
+}
+
+/** Session, deren Details gerade offen sind (Sessions-Liste -> Details) */
+export let openSessionId: string | null = null
+export function openSession(id: string | null) { openSessionId = id }
+
+/** Eine Session mit allen Zeiten zum Bearbeiten */
+export async function sessionDetail(sid: string) {
+  const { data: s, error: e1 } = await sb().from('sessions').select('id,distance,created_at,place,weather,created_by,group_id,sync_code').eq('id', sid).single()
+  if (e1) throw e1
+  const { data: rs, error: e2 } = await sb().from('runs').select('id,time,user_id,recorded_by,edited_at').eq('session_id', sid).order('time')
+  if (e2) throw e2
+  return {
+    session: { ...s, distance: Number(s.distance) } as SessionRow & { group_id: string },
+    runs: (rs ?? []).map(r => ({ ...r, time: Number(r.time) })) as EditRun[]
+  }
+}
+
+export async function updateRun(rid: string, time: number, user: string) {
+  const { error } = await sb().rpc('update_run', { rid, new_time: time, new_user: user })
+  if (error) throw error
+}
+export async function deleteRun(rid: string) {
+  const { error } = await sb().rpc('delete_run', { rid })
+  if (error) throw error
+}
+export async function addRun(sid: string, time: number, user: string) {
+  const { error } = await sb().rpc('add_run', { sid, new_time: time, new_user: user })
+  if (error) throw error
+}
+
+/** Nachgetragene Sessions haben keinen Sync-Code */
+export const isManual = (s: { sync_code?: string }) => s.sync_code === '----'
+
+/** Alte Session ohne Aufnahme anlegen, gibt die id zurueck */
+export async function addPastSession(gid: string, dist: number, at: Date, place: string) {
+  const { data, error } = await sb().rpc('add_past_session', { gid, dist, at: at.toISOString(), place_name: place })
+  if (error) throw error
+  return data as string
+}
+export async function deleteSession(sid: string) {
+  const { error } = await sb().rpc('delete_session', { sid })
+  if (error) throw error
 }
 
 // --- Auswertungen (reine Funktionen) ---

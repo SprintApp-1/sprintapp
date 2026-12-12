@@ -1,7 +1,7 @@
 import { $ } from '../lib/dom'
 import { forms, curForm, fmtM, selectForm, addForm, removeForm } from '../lib/forms'
 import { activeGroupId } from '../lib/groups'
-import { current, joinSession, startSession } from '../lib/current'
+import { current, joinSession, startSession, startSolo } from '../lib/current'
 import { currentSpot, weatherText } from '../lib/weather'
 import { supabase } from '../lib/supabase'
 import { go } from '../lib/router'
@@ -34,6 +34,7 @@ export default function session(el: HTMLElement) {
   ${activeGroupId ? '' : '<p class="note" style="color:var(--bad);margin-bottom:10px">Tritt zuerst einer Gruppe bei oder leg eine an.</p>'}
   <button class="pri full" id="as-start">Startgerät · Kommando und Schuss</button>
   <button class="full" id="as-goal" style="margin-top:8px;background:rgba(53,208,230,.15);color:var(--finish)">Zielgerät · filmt die Ziellinie</button>
+  <button class="full" id="as-solo" style="margin-top:8px">Allein · ein Handy am Ziel macht alles</button>
   <form class="card" id="codeform" hidden style="margin-top:12px">
    <label class="muted" for="code">Sync-Code vom Startgerät</label>
    <div class="addrow" style="margin-top:6px"><div class="field"><input id="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="off" placeholder="0 0 0 0" style="text-align:center;letter-spacing:.3em"></div><button class="pri" type="submit">Verbinden</button></div>
@@ -46,7 +47,7 @@ export default function session(el: HTMLElement) {
     .catch(() => { $('#place', el).textContent = 'Ohne Standort'; $('#wx', el).textContent = 'Wetter unbekannt' })
 
   const smsg = (t: string) => { $('#smsg', el).textContent = t }
-  const busy = (b: boolean) => { el.querySelectorAll<HTMLButtonElement>('#as-start,#as-goal,#codeform button').forEach(x => { x.disabled = b || !activeGroupId }) }
+  const busy = (b: boolean) => { el.querySelectorAll<HTMLButtonElement>('#as-start,#as-goal,#as-solo,#codeform button').forEach(x => { x.disabled = b || !activeGroupId }) }
   busy(false)
   $('#as-start', el).onclick = async () => {
     if (!activeGroupId) return
@@ -56,6 +57,16 @@ export default function session(el: HTMLElement) {
       const sid = current!.id
       spot.then(p => supabase?.rpc('set_session_weather', { sid, place_name: p.place, la: p.lat, lo: p.lon, w: p.weather })).catch(() => {})
       go('start')
+    } catch (e) { smsg(errorText(e)) } finally { busy(false) }
+  }
+  $('#as-solo', el).onclick = async () => {
+    if (!activeGroupId) return
+    busy(true); smsg('')
+    try {
+      await startSolo(activeGroupId, curForm)
+      const sid = current!.id
+      spot.then(p => supabase?.rpc('set_session_weather', { sid, place_name: p.place, la: p.lat, lo: p.lon, w: p.weather })).catch(() => {})
+      go('goal')
     } catch (e) { smsg(errorText(e)) } finally { busy(false) }
   }
   $('#as-goal', el).onclick = () => {

@@ -10,23 +10,34 @@ import { Recorder, saveVideo } from '../lib/recorder'
 import { myGroups, type Member } from '../lib/groups'
 import { saveRuns } from '../lib/stats'
 import { errorText } from '../lib/user'
+import { actx, beep, gunshot, say, unlockSpeech } from '../lib/audio'
+import { supabase } from '../lib/supabase'
 
 type Marker = { t: number; u: string | null; auto: boolean }
 const LINE = 'sprintapp.line'
+const LEAD = 'sprintapp.solo.lead'
+const LEADS = [5, 10, 20, 30]
 
 export default function goal(el: HTMLElement) {
   const cur = current
-  if (!cur || cur.role !== 'goal') { go('session'); return }
+  if (!cur || (cur.role !== 'goal' && cur.role !== 'solo')) { go('session'); return }
+  const solo = cur.role === 'solo'
   el.innerHTML = `
-  <div class="row"><h1>Zielgerät</h1><span class="chip" id="goalchip"></span></div>
-  <p class="sub">${fmtM(cur.distance)} · Session ${fmtCode(cur.code)}. Handy fest und quer an die Ziellinie stellen und die Linie im Bild auf die Ziellinie schieben.</p>
+  <div class="row"><h1>${solo ? 'Allein' : 'Zielgerät'}</h1><span class="chip" id="goalchip"></span></div>
+  <p class="sub">${fmtM(cur.distance)}${solo ? '' : ` · Session ${fmtCode(cur.code)}`}. Handy fest und quer an die Ziellinie stellen und die Linie im Bild auf die Ziellinie schieben.</p>
   <div id="live">
    <div class="cam drag" id="cam"><video id="video" autoplay muted playsinline></video><div class="tag chip fin" id="camstate">● Wartet auf Schuss</div><div class="line" id="line"></div><div class="hint" id="camhint">Kamera wird gestartet …</div></div>
    <div class="card row"><span class="muted">Zeit</span><span class="big" id="clock" style="font-size:44px">0,00</span></div>
    <button class="pri full" id="stop" hidden style="font-size:20px;padding:20px">Stopp</button>
+   ${solo ? `<div class="card" id="solobox">
+    <div class="muted">Vorlauf bis „On your marks“</div>
+    <div class="seg" id="lead" style="margin:8px 0 10px">${LEADS.map(s => `<button data-s="${s}">${s} s</button>`).join('')}</div>
+    <button class="pri full" id="go" style="font-size:20px;padding:18px">Start</button>
+    <p class="muted" style="margin-top:8px">Die Kommandos kommen laut aus diesem Handy. Bei weiter Strecke hilft ein Bluetooth-Lautsprecher am Start. Wo das Handy es kann, blitzt beim Schuss die Taschenlampe.</p>
+   </div>` : ''}
   </div>
   <div id="review"></div>
-  <button class="ghost full" id="leave" style="margin-top:8px">Zielgerät verlassen</button>`
+  <button class="ghost full" id="leave" style="margin-top:8px">${solo ? 'Session beenden' : 'Zielgerät verlassen'}</button>`
 
   let lineX = load<number>(LINE, 0.5)
   let t0: number | null = null
@@ -83,6 +94,7 @@ export default function goal(el: HTMLElement) {
     $('#stop', el).hidden = true
     $('#review', el).innerHTML = ''
     $('#live', el).hidden = false
+    if (solo) $('#solobox', el).hidden = false
     camState.textContent = state
   }
 
@@ -101,6 +113,7 @@ export default function goal(el: HTMLElement) {
       camera.frames(f => { det.frame(f); r.push(f) })
     }
     $('#stop', el).hidden = false
+    if (solo) $('#solobox', el).hidden = true
     tick()
   }
 
@@ -237,15 +250,68 @@ export default function goal(el: HTMLElement) {
       else if (t0 === null && $('#review', el).innerHTML === '') camState.textContent = m.w === 'marks' ? '● On your marks' : '● Set'
     }
     // Ein neuer Start verwirft einen nicht gespeicherten Zeitstrahl
-    if (m.k === 'shot') startRun(link.toLocal(m.t))
+    if (m.k === 'shot') startRun(link!.toLocal(m.t))
   }
 
-  let link: Link
-  try { link = new Link('goal', cur.id, showLink, onMsg) } catch (e) { camState.textContent = String(e instanceof Error ? e.message : e); camera.close(); return }
-  showLink(link.state)
+  let link: Link | null = null
+  let seq: number[] = []
+  if (solo) {
+    $('#goalchip', el).textContent = 'Ein Handy'
+    camState.textContent = '● Bereit'
+    let lead = load<number>(LEAD, 10)
+    const leadBtns = () => el.querySelectorAll<HTMLButtonElement>('#lead button').forEach(b => b.classList.toggle('on', +b.dataset.s! === lead))
+    leadBtns()
+    $('#lead', el).onclick = e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-s]')
+      if (b) { lead = +b.dataset.s!; save(LEAD, lead); leadBtns() }
+    }
+    const goBtn = $<HTMLButtonElement>('#go', el)
+    const idle = () => { seq.forEach(clearTimeout); seq = []; goBtn.textContent = 'Start'; goBtn.classList.add('pri') }
+    goBtn.onclick = () => {
+      if (seq.length) { idle(); window.speechSynthesis?.cancel(); camState.textContent = '✕ Start abgebrochen'; return }
+      if (t0 !== null || $('#review', el).innerHTML !== '') return
+      unlockSpeech()
+      const ctx = actx()
+      goBtn.textContent = 'Abbrechen'; goBtn.classList.remove('pri')
+      const L = lead * 1000, S = 5000, P = 1500 + Math.random() * 1000
+      for (let s = lead; s > 0; s--) {
+        seq.push(window.setTimeout(() => { camState.textContent = `● Start in ${s} s`; if (s <= 3) beep(880, 0.12) }, L - s * 1000))
+      }
+      seq.push(
+        window.setTimeout(() => { camState.textContent = '● On your marks'; say('On your marks', 440) }, L),
+        window.setTimeout(() => { camState.textContent = '● Set'; say('Set', 660) }, L + S),
+        window.setTimeout(() => {
+          gunshot()
+          flash()
+          // Startzeit = wann der Knall aus dem Lautsprecher kommt, auf derselben Uhr wie die Kamera
+          const lat = (ctx.outputLatency || ctx.baseLatency || 0) * 1000
+          seq = []
+          idle()
+          startRun(now() + lat)
+        }, L + S + P)
+      )
+    }
+  } else {
+    try { link = new Link('goal', cur.id, showLink, onMsg) } catch (e) { camState.textContent = String(e instanceof Error ? e.message : e); camera.close(); return }
+    showLink(link.state)
+  }
+
+  // Taschenlampe kurz an (Android Chrome); iPhone kann das im Browser nicht
+  const flash = () => {
+    const track = camera.mediaStream?.getVideoTracks()[0]
+    if (!track) return
+    const torch = (on: boolean) => track.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] }).catch(() => {})
+    void torch(true)
+    window.setTimeout(() => void torch(false), 400)
+  }
 
   $('#stop', el).onclick = () => void stopRun()
-  $('#leave', el).onclick = () => { saveCurrent(null); go('session') }
+  $('#leave', el).onclick = async () => {
+    seq.forEach(clearTimeout)
+    if (solo && supabase) await supabase.rpc('close_session', { sid: cur.id })
+    saveCurrent(null)
+    go('session')
+  }
 
-  return () => { cancelAnimationFrame(raf); link.close(); camera.close(); rec?.dispose() }
+  return () => { seq.forEach(clearTimeout); cancelAnimationFrame(raf); link?.close(); camera.close(); rec?.dispose() }
 }
