@@ -16,4 +16,4 @@ Die SQL-Dateien in `migrations/` werden der Reihe nach im Supabase-Dashboard unt
 | `0003_sessions.sql` | Sessions mit Sync-Code für die Kopplung von Start- und Zielgerät |
 | `0004_runs.sql` | Läufe speichern, Ort und Wetter an der Session |
 | `0005_key_normalize.sql` | Einladungs-Key tolerant: Leerzeichen, Bindestriche und Kleinschreibung egal |
-| `0006_runs_edit.sql` | Gespeicherte Zeiten ändern, löschen, nachtragen (wer gespeichert hat, Session-Ersteller, Admins) |
+| `0006_runs_edit.sql` | Gespeicherte Zeiten ändern, löschen, nachtragen (wer gespeichert hat, Session-Ersteller, Admins); alte Sessions ohne Aufnahme nachtragen |

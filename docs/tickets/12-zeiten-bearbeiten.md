@@ -9,6 +9,13 @@
 - Kennzeichen „bearbeitet“ an geänderten Zeiten, damit die Gruppe es sieht
 - Bestzeiten und Statistik rechnen danach automatisch neu
 
+**Alte Sessions nachtragen (Louis, 12.12.)**
+- In „Sessions“: „+ Alte Session nachtragen“ mit Datum, Uhrzeit, Distanz und Ort (optional), ohne Aufnahme
+- Danach öffnet sich die Session und man trägt die Zeiten mit Person ein
+- In der Liste steht „nachgetragen“; die Zeiten zählen in der Statistik am Tag der Session
+- Eine leere nachgetragene Session kann man wieder löschen
+- SQL: `add_past_session`, `delete_session` (in derselben Migration 0006)
+
 **Wer darf bearbeiten (Vorschlag):** wer die Zeit gespeichert hat, wer die Session angelegt hat, und Admins. Andere Gruppenmitglieder sehen nur.
 
 **Technik**

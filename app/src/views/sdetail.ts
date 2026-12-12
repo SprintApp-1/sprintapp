@@ -1,6 +1,6 @@
 import { $, esc, num } from '../lib/dom'
 import { myGroups, type Member } from '../lib/groups'
-import { addRun, deleteRun, openSessionId, sessionDetail, updateRun, type EditRun } from '../lib/stats'
+import { addRun, deleteRun, deleteSession, openSessionId, sessionDetail, updateRun, type EditRun } from '../lib/stats'
 import { errorText, profile } from '../lib/user'
 import { fmtM } from '../lib/forms'
 import { weatherText } from '../lib/weather'
@@ -34,7 +34,7 @@ export default function sdetail(el: HTMLElement) {
     const owner = s.created_by === me || !!profile?.is_admin
     const canEdit = (r: EditRun) => owner || r.recorded_by === me
     const canAdd = owner || runs.some(r => r.recorded_by === me)
-    const date = new Date(s.created_at).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) +
+    const date = new Date(s.created_at).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
       ' · ' + new Date(s.created_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
 
     el.innerHTML = `
@@ -59,7 +59,8 @@ export default function sdetail(el: HTMLElement) {
   <div class="card">
    <div class="addrow" style="margin-top:0"><div class="field"><input id="ntime" inputmode="decimal" placeholder="z. B. 7,85"><span class="unit">s</span></div><button class="pri" id="nadd">Nachtragen</button></div>
    ${picker('npick', null)}
-  </div>` : '<p class="muted">Ändern darf, wer die Zeit gespeichert oder die Session angelegt hat, und Admins.</p>'}`
+  </div>
+  ${!runs.length && owner ? '<button class="ghost full" id="sdel" style="color:var(--bad)">Leere Session löschen</button>' : ''}` : '<p class="muted">Ändern darf, wer die Zeit gespeichert oder die Session angelegt hat, und Admins.</p>'}`
 
     const setMsg = (t: string, bad = false) => { const m = $('#dmsg', el); m.textContent = t; m.style.color = bad ? 'var(--bad)' : '' }
     const run = async (f: () => Promise<void>, ok: string) => {
@@ -100,6 +101,11 @@ export default function sdetail(el: HTMLElement) {
         if (!u) { setMsg('Bitte eine Person wählen.', true); return }
         void run(() => addRun(sid!, t, u), 'Zeit nachgetragen.')
       }
+    }
+    const sdel = el.querySelector<HTMLButtonElement>('#sdel')
+    if (sdel) sdel.onclick = async () => {
+      if (!sdel.dataset.sure) { sdel.dataset.sure = '1'; sdel.textContent = 'Wirklich löschen?'; return }
+      try { await deleteSession(sid!); go('hist') } catch (e) { setMsg(errorText(e), true) }
     }
     const et = el.querySelector<HTMLInputElement>('#etime')
     if (et) et.focus()
