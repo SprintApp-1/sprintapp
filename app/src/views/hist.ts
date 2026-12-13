@@ -1,19 +1,28 @@
 import { esc, num } from '../lib/dom'
 import { activeGroupId, myGroups } from '../lib/groups'
 import { $ } from '../lib/dom'
-import { addPastSession, groupData, isManual, openSession } from '../lib/stats'
+import { addPastSession, groupData, isManual, openSession, setConditions } from '../lib/stats'
 import { go } from '../lib/router'
 import { errorText, profile } from '../lib/user'
 import { curForm, fmtM, forms } from '../lib/forms'
-import { weatherText } from '../lib/weather'
+import { weatherAtTime } from '../lib/weather'
+import { allArenas, groupTracks, type Arena, type Track } from '../lib/tracks'
+import { bySession, onQueue, pending, type Batch } from '../lib/offline'
+import { condShort, groundChips, pickGround } from '../lib/condui'
+import type { Ground } from '../lib/wind'
 
 export default function hist(el: HTMLElement) {
   el.innerHTML = '<h1>Sessions</h1><p class="muted">Lädt …</p>'
   const gid = activeGroupId
   if (!gid) { el.innerHTML = '<h1>Sessions</h1><p class="sub">Tritt zuerst einer Gruppe bei.</p>'; return }
 
-  Promise.all([myGroups(), groupData(gid)]).then(([gs, { sessions, runs }]) => {
+  let stop = () => {}
+  let alive = true
+  Promise.all([myGroups(), groupData(gid), pending(profile?.id), groupTracks(gid).catch(() => [] as Track[]), allArenas().catch(() => [] as Arena[])])
+  .then(([gs, { sessions, runs }, queued, tracks, arenas]) => {
     const names = new Map(gs.find(g => g.id === gid)?.members.map(m => [m.user_id, m.name]))
+    const waiting = bySession((queued as Batch[]).filter(b => b.group_id === gid))
+    const arenaName = new Map(arenas.map(a => [a.id, a.name]))
     const withRuns = sessions.map(s => ({ s, rs: runs.filter(r => r.session_id === s.id) })).filter(x => x.rs.length || (isManual(x.s) && x.s.created_by === profile?.id))
     const pad = (n: number) => String(n).padStart(2, '0')
     const d0 = new Date()
@@ -21,14 +30,27 @@ export default function hist(el: HTMLElement) {
     el.innerHTML = `
   <h1>Sessions</h1>
   <p class="sub">${withRuns.length} Sessions · ${runs.length} Sprints</p>
+  ${waiting.map(bs => {
+    const b = bs[0], n = bs.reduce((a, x) => a + x.items.length, 0)
+    const date = new Date(b.at).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
+    const err = bs.find(x => x.error)?.error
+    return `<div class="card pending"><div class="row"><b>${esc(date)}</b><span class="chip">noch nicht hochgeladen</span></div>
+      <div class="muted">${esc(b.place || 'ohne Ort')} · ${n} ${n === 1 ? 'Sprint' : 'Sprints'} · ${fmtM(b.distance)}</div>
+      ${err ? `<div class="muted" style="color:var(--bad);margin-top:6px">Server lehnt ab: ${esc(errorText(err))}</div>` : ''}</div>`
+  }).join('')}
   <button class="full" id="pastbtn" style="margin-bottom:10px">+ Alte Session nachtragen</button>
   <form class="card" id="pastform" hidden>
    <label class="muted" for="pdate">Datum und Uhrzeit</label>
    <div style="display:flex;gap:8px;margin:6px 0 10px"><input type="date" id="pdate" max="${today}" value="${today}" style="flex:2;letter-spacing:0;text-transform:none"><input type="time" id="ptime" value="17:00" style="flex:1;letter-spacing:0"></div>
-   <div class="muted">Distanz</div>
+   ${tracks.length ? `<label class="muted" for="ptrack">Strecke</label>
+   <select class="shoe" id="ptrack" style="margin:6px 0 10px"><option value="">Ohne Strecke (Distanz wählen)</option>${tracks.map(t => `<option value="${esc(t.id)}">${esc((arenaName.get(t.arena_id) ?? '') + ' · ' + t.name)}</option>`).join('')}</select>` : ''}
+   <div id="pdistbox"><div class="muted">Distanz</div>
    <div class="seg" id="pdist" style="margin:6px 0 10px">${forms.map(n => `<button type="button" data-d="${n}" class="${n === curForm ? 'on' : ''}">${fmtM(n)}</button>`).join('')}</div>
    <label class="muted" for="pplace">Ort (optional)</label>
-   <input id="pplace" maxlength="80" placeholder="z. B. Sportplatz" style="margin:6px 0 10px;letter-spacing:0;text-transform:none">
+   <input id="pplace" maxlength="80" placeholder="z. B. Sportplatz" style="margin:6px 0 10px;letter-spacing:0;text-transform:none"></div>
+   <div class="muted">Boden (optional)</div>
+   <div id="pground" style="margin-top:6px">${groundChips('pg', null, null)}</div>
+   <p class="muted" style="margin:0 0 10px">Mit Strecke holt die App das Wetter für Datum und Uhrzeit aus dem Wetterarchiv. Ändern kannst du es danach in den Details.</p>
    <button class="pri full" type="submit">Weiter zu den Zeiten</button>
    <p class="note" id="pmsg" role="status" style="color:var(--bad)"></p>
   </form>
@@ -36,8 +58,10 @@ export default function hist(el: HTMLElement) {
   <div id="slist">${withRuns.map(({ s, rs }) => {
     const best = rs.length ? rs.reduce((a, r) => r.time < a.time ? r : a) : null
     const date = new Date(s.created_at).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
-    return `<div class="card" data-s="${s.id}" role="button" tabindex="0" style="cursor:pointer"><div class="row"><b>${esc(date)}${isManual(s) ? ' <span class="muted">· nachgetragen</span>' : ''}</b><span class="chip">${esc(isManual(s) ? new Date(s.created_at).getFullYear() : weatherText(s.weather))}</span></div>
-      <div class="muted">${esc(s.place ?? 'ohne Ort')} · ${rs.length} Sprints · ${fmtM(s.distance)}</div>
+    const known = s.weather || s.ground || s.wind_along != null
+    const where = s.tracks ? `${s.tracks.arenas?.name ?? s.place ?? ''} · ${s.tracks.name}` : `${s.place ?? 'ohne Ort'} · ${fmtM(s.distance)}`
+    return `<div class="card" data-s="${s.id}" role="button" tabindex="0" style="cursor:pointer"><div class="row"><b>${esc(date)}${isManual(s) ? ' <span class="muted">· nachgetragen</span>' : ''}</b><span class="chip">${esc(isManual(s) && !known ? new Date(s.created_at).getFullYear() : condShort(s))}</span></div>
+      <div class="muted">${esc(where)} · ${rs.length} Sprints</div>
       ${best ? `<div class="row" style="margin-top:8px"><span class="muted">Bestzeit</span><span class="t" style="color:var(--go)">${num(best.time)} ${esc(names.get(best.user_id) ?? '')}</span></div>` : '<div class="muted" style="margin-top:8px;color:var(--go)">Noch keine Zeiten eingetragen</div>'}
       <div class="muted" style="margin-top:6px;text-align:right">Zeiten ansehen und bearbeiten ›</div></div>`
   }).join('')}</div>`
@@ -52,6 +76,14 @@ export default function hist(el: HTMLElement) {
     // Alte Session nachtragen
     const form = $<HTMLFormElement>('#pastform', el)
     let dist = forms.includes(curForm) ? curForm : forms[0]
+    let track: Track | null = null
+    let ground: Ground | null = null
+    const tsel = el.querySelector<HTMLSelectElement>('#ptrack')
+    if (tsel) tsel.onchange = () => { track = tracks.find(t => t.id === tsel.value) ?? null; $('#pdistbox', el).hidden = !!track }
+    $('#pground', el).onclick = e => {
+      const g = pickGround(e, ground)
+      if (g !== undefined) { ground = g; $('#pground', el).innerHTML = groundChips('pg', ground, null) }
+    }
     $('#pastbtn', el).onclick = () => { form.hidden = !form.hidden }
     $('#pdist', el).onclick = e => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-d]')
@@ -68,9 +100,21 @@ export default function hist(el: HTMLElement) {
       if (at.getTime() > Date.now()) { msg.textContent = 'Das Datum liegt in der Zukunft.'; return }
       btn.disabled = true; msg.textContent = ''
       try {
-        const sid = await addPastSession(gid, dist, at, $<HTMLInputElement>('#pplace', el).value)
+        const place = track ? arenaName.get(track.arena_id) ?? '' : $<HTMLInputElement>('#pplace', el).value
+        const sid = await addPastSession(gid, track?.distance ?? dist, at, place, track?.id ?? null)
+        // Wetter aus dem Archiv fuer Ort, Datum und Uhrzeit (Ticket 14), Boden von Hand
+        if (track || ground) {
+          msg.textContent = track ? 'Wetter wird aus dem Archiv geholt …' : ''
+          const lat = track?.finish[0] ?? null, lon = track?.finish[1] ?? null
+          const weather = lat != null && lon != null ? await weatherAtTime(lat, lon, at).catch(() => null) : null
+          await setConditions(sid, { place, lat, lon, weather, ground }).catch(() => {})
+        }
         openSession(sid); go('sdetail')
       } catch (err) { msg.textContent = errorText(err); btn.disabled = false }
     }
+    // Nach dem Hochladen die Liste neu laden
+    const before = waiting.length
+    if (alive) stop = onQueue(() => { void pending(profile?.id).then(q => { if (bySession(q).length !== before) go('hist') }) })
   }).catch(e => { el.innerHTML = `<h1>Sessions</h1><p style="color:var(--bad)">${esc(errorText(e))}</p>` })
+  return () => { alive = false; stop() }
 }

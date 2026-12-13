@@ -1,8 +1,15 @@
 import { supabase } from './supabase'
 import type { Role } from './link'
+import type { OfflineSession } from './offline'
 
 // Die laufende Session auf diesem Geraet. Ueberlebt ein Neuladen der Seite.
-export type Current = { id: string; code: string; distance: number; group_id: string; role: Role | 'solo'; runs: Run[] }
+export type Current = {
+  id: string; code: string; distance: number; group_id: string; role: Role | 'solo'; runs: Run[]
+  /** Wind laengs der Bahn in m/s, falls bekannt (fuer „windbereinigt“ im Zeitstrahl) */
+  wind?: number | null
+  /** Ohne Netz aufgenommen (Ticket 16): Zeiten gehen in die Warteschlange */
+  offline?: OfflineSession
+}
 export type Run = { t: number; u: string | null }
 
 const KEY = 'sprintapp.current'
@@ -24,17 +31,22 @@ function sb() {
 }
 
 /** Startgeraet: neue Session in der aktiven Gruppe */
-export async function startSession(groupId: string, distance: number) {
-  const { data, error } = await sb().rpc('create_session', { gid: groupId, dist: distance })
+export async function startSession(groupId: string, distance: number, trackId: string | null = null) {
+  const { data, error } = await sb().rpc('create_session', { gid: groupId, dist: distance, ...(trackId ? { tid: trackId } : {}) })
   if (error) throw error
   const r = data as Row
   saveCurrent({ id: r.id, code: r.sync_code, distance: Number(r.distance), group_id: r.group_id, role: 'start', runs: [] })
 }
 
 /** Solo: ein Handy am Ziel gibt Kommandos und misst. Kein Sync-Code noetig. */
-export async function startSolo(groupId: string, distance: number) {
-  await startSession(groupId, distance)
+export async function startSolo(groupId: string, distance: number, trackId: string | null = null) {
+  await startSession(groupId, distance, trackId)
   saveCurrent({ ...current!, role: 'solo' })
+}
+
+/** Solo ohne Netz: Session nur auf dem Handy, hochgeladen wird spaeter */
+export function startOfflineSolo(s: OfflineSession) {
+  saveCurrent({ id: 'offline:' + s.oid, code: '', distance: s.distance, group_id: s.group_id, role: 'solo', runs: [], offline: s })
 }
 
 /** Zielgeraet: Session zum Sync-Code finden */

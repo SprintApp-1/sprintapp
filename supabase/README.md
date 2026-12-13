@@ -19,3 +19,4 @@ Die SQL-Dateien in `migrations/` werden der Reihe nach im Supabase-Dashboard unt
 | `0006_runs_edit.sql` | Gespeicherte Zeiten ändern, löschen, nachtragen (wer gespeichert hat, Session-Ersteller, Admins); alte Sessions ohne Aufnahme nachtragen |
 | `0007_shoes.sql` | Schuhwerk: eigene Schuhe, Schuh pro Zeit |
 | `0008_tracks.sql` | Arenen (vorinstalliert: NLG Tartanbahn) und Strecken pro Gruppe mit Start, Kurvenausgang, Ziel und Laufrichtung |
+| `0009_session_conditions_offline.sql` | Session mit Strecke, Wind längs der Bahn (rechnet der Server aus Wetter und Laufrichtung) und Boden; Offline-Sessions in einem Schritt hochladen, ohne doppelte Zeiten |

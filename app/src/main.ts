@@ -4,6 +4,7 @@ import { $ } from './lib/dom'
 import { route, setGuard, startRouter } from './lib/router'
 import { profile, restore, showUser } from './lib/user'
 import { supabase } from './lib/supabase'
+import { bySession, flush, onQueue, pending } from './lib/offline'
 import login from './views/login'
 import group from './views/group'
 import session from './views/session'
@@ -40,8 +41,25 @@ const banner = $('#banner')
 banner.hidden = !!supabase
 banner.textContent = 'Keine Verbindung zum Server eingerichtet'
 
+// Ticket 16: Hinweis oben „Offline · 2 Sessions warten auf Upload“
+async function showStatus() {
+  if (!supabase) return
+  const waiting = profile ? bySession(await pending(profile.id)).length : 0
+  const off = !navigator.onLine
+  const s = waiting === 1 ? '1 Session wartet' : `${waiting} Sessions warten`
+  banner.textContent = off ? (waiting ? `Offline · ${s} auf Upload` : 'Offline') : waiting ? `${s} auf Upload …` : ''
+  banner.hidden = !off && !waiting
+}
+const upload = () => { if (navigator.onLine && profile) void flush(profile.id).catch(() => {}) }
+onQueue(() => void showStatus())
+window.addEventListener('online', () => { void showStatus(); upload() })
+window.addEventListener('offline', () => void showStatus())
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') upload() })
+
 restore().finally(() => {
   showUser()
   startRouter()
+  void showStatus()
+  upload()
 })
 registerSW({ immediate: true })

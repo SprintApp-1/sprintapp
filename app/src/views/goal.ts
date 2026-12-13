@@ -13,6 +13,9 @@ import { errorText } from '../lib/user'
 import { actx, beep, gunshot, say, unlockSpeech } from '../lib/audio'
 import { supabase } from '../lib/supabase'
 import { allShoes, decodeShoe, lastShoes, NONE, shoeSelect, type Shoe, type ShoePick } from '../lib/shoes'
+import { enqueue, flush } from '../lib/offline'
+import { stillAirTime, windText } from '../lib/wind'
+import { profile } from '../lib/user'
 
 type Marker = { t: number; u: string | null; auto: boolean; shoe: ShoePick }
 const LINE = 'sprintapp.line'
@@ -25,7 +28,7 @@ export default function goal(el: HTMLElement) {
   const solo = cur.role === 'solo'
   el.innerHTML = `
   <div class="row"><h1>${solo ? 'Allein' : 'Zielgerät'}</h1><span class="chip" id="goalchip"></span></div>
-  <p class="sub">${fmtM(cur.distance)}${solo ? '' : ` · Session ${fmtCode(cur.code)}`}. Handy fest und quer an die Ziellinie stellen und die Linie im Bild auf die Ziellinie schieben.</p>
+  <p class="sub">${fmtM(cur.distance)}${solo ? '' : ` · Session ${fmtCode(cur.code)}`}${cur.offline ? ' · offline' : ''}. Handy fest und quer an die Ziellinie stellen und die Linie im Bild auf die Ziellinie schieben.</p>
   <div id="live">
    <div class="cam drag" id="cam"><video id="video" autoplay muted playsinline></video><div class="tag chip fin" id="camstate">● Wartet auf Schuss</div><div class="line" id="line"></div><div class="hint" id="camhint">Kamera wird gestartet …</div></div>
    <div class="card row"><span class="muted">Zeit</span><span class="big" id="clock" style="font-size:44px">0,00</span></div>
@@ -41,6 +44,7 @@ export default function goal(el: HTMLElement) {
   <button class="ghost full" id="leave" style="margin-top:8px">${solo ? 'Session beenden' : 'Zielgerät verlassen'}</button>`
 
   let lineX = load<number>(LINE, 0.5)
+  let adjOn = false
   let t0: number | null = null
   let firstT: number | null = null
   let raf = 0
@@ -158,6 +162,7 @@ export default function goal(el: HTMLElement) {
       <div style="display:flex;gap:8px;margin-top:6px"><button id="prev" style="flex:1;font-size:20px" aria-label="Bild zurück">◀</button><button class="pri" id="addm" style="flex:2">+ Zeit hier</button><button id="next" style="flex:1;font-size:20px" aria-label="Bild vor">▶</button></div>
     </div>` : '<div class="card muted">Keine Bilder aufgenommen. Ohne Kamera gibt es keinen Zeitstrahl.</div>'}
     <p class="muted" id="mhint"></p>
+    ${cur.wind != null ? `<div class="card swrow"><div class="grow"><b>Windbereinigt anzeigen</b><div class="muted">${esc(windText(cur.wind))} · geschätzte Zeit bei Windstille, wird nicht gespeichert</div></div>${`<button type="button" class="switch${adjOn ? ' on' : ''}" id="adjsw" role="switch" aria-checked="${adjOn}" aria-label="Windbereinigt anzeigen"><span></span></button>`}</div>` : ''}
     <div id="markers"></div>
     <button class="pri full" id="saveall">Zeiten speichern</button>
     <p class="note" id="savemsg" role="status"></p>
@@ -182,7 +187,7 @@ export default function goal(el: HTMLElement) {
         ? 'Tippe bei jeder Zeit die Person an. „Hierhin“ setzt die Zeit auf das angezeigte Bild.'
         : 'Geh mit ◀ ▶ oder dem Regler zu dem Bild, in dem jemand die Linie kreuzt, und tippe auf „+ Zeit hier“.'
       $('#markers', box).innerHTML = markers.map((m, i) => `<div class="card marker${i === sel ? ' sel' : ''}">
-        <div class="row"><b>${i + 1}. im Ziel${m.auto ? ' <span class="muted">· automatisch</span>' : ''}</b><span class="t" style="color:var(--go)">${secs(m.t)} s</span></div>
+        <div class="row"><b>${i + 1}. im Ziel${m.auto ? ' <span class="muted">· automatisch</span>' : ''}</b><div style="text-align:right"><span class="t" style="color:var(--go)">${secs(m.t)} s</span>${adjOn && cur.wind != null ? `<div class="adj">≈ ${num(stillAirTime((m.t - start) / 1000, cur.wind, cur.distance))} ohne Wind</div>` : ''}</div></div>
         <div class="assign">${members.map(p => `<button data-m="${i}" data-u="${esc(p.user_id)}" class="${m.u === p.user_id ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div>
         ${m.u ? `<div style="margin-top:8px">${shoeSelect(`data-shoe="${i}"`, m.u, m.shoe, shoes)}</div>` : ''}
         <div class="tools">${frames.length ? `<button data-m="${i}" data-act="here">Hierhin</button><button data-m="${i}" data-act="show">Anzeigen</button>` : ''}<button data-m="${i}" data-act="del" class="ghost">Entfernen</button></div>
@@ -225,17 +230,29 @@ export default function goal(el: HTMLElement) {
       const s = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-shoe]')
       if (s) markers[+s.dataset.shoe!].shoe = decodeShoe(s.value, shoes)
     }
+    const adjBtn = box.querySelector<HTMLElement>('#adjsw')
+    if (adjBtn) adjBtn.onclick = () => {
+      adjOn = !adjOn
+      adjBtn.classList.toggle('on', adjOn); adjBtn.setAttribute('aria-checked', String(adjOn))
+      renderMarkers()
+    }
     $('#saveall', box).onclick = async () => {
       const msg = $('#savemsg', box), btn = $<HTMLButtonElement>('#saveall', box)
       const done = markers.filter(m => m.u)
       btn.disabled = true
       msg.textContent = 'Speichert …'
       try {
-        const n = await saveRuns(cur.id, done.map(m => ({ user_id: m.u!, time: Math.round((m.t - start) / 10) / 100, shoe_kind: m.shoe.kind, shoe_id: m.shoe.id })))
+        const items = done.map(m => ({ user_id: m.u!, time: Math.round((m.t - start) / 10) / 100, shoe_kind: m.shoe.kind, shoe_id: m.shoe.id }))
+        let n = items.length
+        if (cur.offline) {
+          // Ticket 16: auf dem Handy ablegen, spaeter hochladen
+          await enqueue(cur.offline, items)
+          if (navigator.onLine) void flush(profile?.id)
+        } else n = await saveRuns(cur.id, items)
         for (const m of done) { markers.splice(markers.indexOf(m), 1); if (m.shoe.kind) lastShoe.set(m.u!, m.shoe) }
         sel = -1
         renderMarkers()
-        msg.textContent = `${n} ${n === 1 ? 'Zeit' : 'Zeiten'} gespeichert` + (markers.length ? `, ${markers.length} ohne Person übrig` : '')
+        msg.textContent = `${n} ${n === 1 ? 'Zeit' : 'Zeiten'} gespeichert` + (cur.offline ? ', werden hochgeladen, sobald du online bist' : '') + (markers.length ? `, ${markers.length} ohne Person übrig` : '')
       } catch (err) {
         msg.textContent = errorText(err)
         btn.disabled = false
@@ -324,7 +341,7 @@ export default function goal(el: HTMLElement) {
   $('#stop', el).onclick = () => void stopRun()
   $('#leave', el).onclick = async () => {
     seq.forEach(clearTimeout)
-    if (solo && supabase) await supabase.rpc('close_session', { sid: cur.id })
+    if (solo && supabase && !cur.offline) await supabase.rpc('close_session', { sid: cur.id })
     saveCurrent(null)
     go('session')
   }

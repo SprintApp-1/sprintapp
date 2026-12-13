@@ -1,9 +1,11 @@
 import { $, esc, num } from '../lib/dom'
 import { myGroups, type Member } from '../lib/groups'
-import { addRun, deleteRun, deleteSession, openSessionId, sessionDetail, updateRun, type EditRun } from '../lib/stats'
+import { addRun, deleteRun, deleteSession, openSessionId, sessionDetail, setConditions, updateRun, type EditRun } from '../lib/stats'
 import { errorText, profile } from '../lib/user'
 import { fmtM } from '../lib/forms'
-import { weatherText } from '../lib/weather'
+import { weatherAtTime, type Weather } from '../lib/weather'
+import { condTiles, groundChips, pickGround } from '../lib/condui'
+import { stillAirTime, windText, type Ground } from '../lib/wind'
 import { go } from '../lib/router'
 import { allShoes, decodeShoe, lastShoes, NONE, shoeBadge, shoeSelect, type Shoe } from '../lib/shoes'
 
@@ -22,6 +24,8 @@ export default function sdetail(el: HTMLElement) {
   let last = new Map<string, { kind: Shoe['kind'] | null; id: string | null }>()
   let editing: string | null = null
   let msg = ''
+  let adjOn = false
+  let wxEdit: { weather: Weather | null; ground: Ground | null } | null = null
 
   const load = () => Promise.all([myGroups(), sessionDetail(sid), allShoes().catch(() => [] as Shoe[])]).then(async ([gs, d, sh]) => {
     members = gs.find(g => g.id === d.session.group_id)?.members ?? []
@@ -39,13 +43,16 @@ export default function sdetail(el: HTMLElement) {
     const owner = s.created_by === me || !!profile?.is_admin
     const canEdit = (r: EditRun) => owner || r.recorded_by === me
     const canAdd = owner || runs.some(r => r.recorded_by === me)
+    const wa = s.wind_along ?? null
     const date = new Date(s.created_at).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
       ' · ' + new Date(s.created_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
 
     el.innerHTML = `
   <button class="ghost" data-go="hist" style="padding:8px 0">‹ Sessions</button>
   <h1>${fmtM(s.distance)}</h1>
-  <p class="sub">${esc(date)}<br>${esc(s.place ?? 'ohne Ort')} · ${esc(weatherText(s.weather))}</p>
+  <p class="sub">${esc(date)}<br>${esc(s.tracks ? `${s.tracks.arenas?.name ?? s.place ?? ''} · Strecke „${s.tracks.name}“` : s.place ?? 'ohne Ort')}</p>
+  ${condTiles(s)}
+  ${wa != null && runs.length ? `<div class="card swrow"><div class="grow"><b>Windbereinigt anzeigen</b><div class="muted">Geschätzte Zeit bei Windstille, wird nicht gespeichert</div></div><button type="button" class="switch${adjOn ? ' on' : ''}" id="adjsw" role="switch" aria-checked="${adjOn}" aria-label="Windbereinigt anzeigen"><span></span></button></div>` : ''}
   <p class="note" id="dmsg" role="status">${esc(msg)}</p>
   ${runs.length ? '' : '<div class="card muted">Keine Zeiten in dieser Session.</div>'}
   ${runs.map((r, i) => editing === r.id ? `
@@ -58,9 +65,12 @@ export default function sdetail(el: HTMLElement) {
    </div>` : `
    <div class="card row" data-r="${r.id}">
     <div class="grow"><b>${i + 1}. ${esc(nameOf(r.user_id))}</b>${r.edited_at ? ' <span class="muted">· bearbeitet</span>' : ''}<div>${shoeBadge({ kind: r.shoe_kind ?? null, id: r.shoe_id ?? null }, shoes)}</div></div>
-    <span class="t">${num(r.time)}</span>
+    <div style="text-align:right"><span class="t">${num(r.time)}</span>${adjOn && wa != null ? `<div class="adj">≈ ${num(stillAirTime(r.time, wa, s.distance))} ohne Wind</div>` : ''}</div>
     ${canEdit(r) ? `<button class="ghost" data-act="edit" style="padding:6px 8px">Ändern</button>` : ''}
    </div>`).join('')}
+  ${adjOn && wa != null ? `<p class="muted" style="margin-bottom:10px">Schätzung aus Zeit, Distanz und Wind längs der Bahn (${esc(windText(wa))}). So ungenau wie der Wind aus dem Wettermodell.</p>` : ''}
+  ${wa != null && wa > 2 ? `<div class="chk warn" style="margin-bottom:10px">Rückenwind über +2,0 m/s: im Wettkampf wäre das nicht bestenlistenfähig.</div>` : ''}
+  ${owner ? (wxEdit ? wxForm(wxEdit, s.lat != null && s.lon != null) : '<button class="full" id="wxbtn" style="margin-bottom:10px">Wetter oder Boden ändern</button>') : ''}
   ${canAdd ? `<h2>Zeit nachtragen</h2>
   <div class="card">
    <div class="addrow" style="margin-top:0"><div class="field"><input id="ntime" inputmode="decimal" placeholder="z. B. 7,85"><span class="unit">s</span></div><button class="pri" id="nadd">Nachtragen</button></div>
@@ -126,7 +136,80 @@ export default function sdetail(el: HTMLElement) {
     }
     const et = el.querySelector<HTMLInputElement>('#etime')
     if (et) et.focus()
+
+    // Windbereinigt (Ticket 15)
+    const sw = el.querySelector<HTMLElement>('#adjsw')
+    if (sw) sw.onclick = () => { adjOn = !adjOn; render(s, runs) }
+
+    // Wetter und Boden von Hand (Ticket 14)
+    const wxb = el.querySelector<HTMLElement>('#wxbtn')
+    if (wxb) wxb.onclick = () => { wxEdit = { weather: s.weather, ground: s.ground ?? null }; msg = ''; render(s, runs) }
+    const wf = el.querySelector<HTMLFormElement>('#wxform')
+    if (wf && wxEdit) {
+      const ed = wxEdit
+      $('#wgbox', el).onclick = e => {
+        const g = pickGround(e, ed.ground)
+        if (g !== undefined) { ed.ground = g; $('#wgbox', el).innerHTML = groundChips('wg', g, null) }
+      }
+      $('#wxcancel', el).onclick = () => { wxEdit = null; render(s, runs) }
+      const arch = el.querySelector<HTMLButtonElement>('#wxarch')
+      if (arch) arch.onclick = async () => {
+        arch.disabled = true; setMsg('Wetter wird aus dem Archiv geholt …')
+        try { ed.weather = await weatherAtTime(s.lat!, s.lon!, new Date(s.created_at)); msg = 'Wetter aus dem Archiv geladen. Speichern nicht vergessen.'; render(s, runs) }
+        catch (e) { setMsg(errorText(e), true); arch.disabled = false }
+      }
+      wf.onsubmit = e => {
+        e.preventDefault()
+        const w = readWx(wf, ed.weather)
+        if (w === 'bad') { setMsg('Bitte Zahlen eingeben (Temperatur, Regen, Wind).', true); return }
+        void run(async () => {
+          await setConditions(sid!, { place: s.place, lat: s.lat ?? null, lon: s.lon ?? null, weather: w, ground: ed.ground })
+          wxEdit = null
+        }, 'Wetter und Boden gespeichert.')
+      }
+    }
   }
 
   void load()
+}
+
+const DIRS: [number, string][] = [[0, 'Nord'], [45, 'Nordost'], [90, 'Ost'], [135, 'Südost'], [180, 'Süd'], [225, 'Südwest'], [270, 'West'], [315, 'Nordwest']]
+const nearestDir = (d: number) => DIRS.reduce((b, x) => Math.abs(((d - x[0] + 540) % 360) - 180) < Math.abs(((d - b[0] + 540) % 360) - 180) ? x : b)[0]
+
+/** Formular: Wetter und Boden von Hand */
+function wxForm(ed: { weather: Weather | null; ground: Ground | null }, canArchive: boolean) {
+  const w = ed.weather
+  const v = (n: number | undefined | null, d = 1) => n == null ? '' : num(n, d)
+  return `<form class="card" id="wxform">
+   <b>Wetter und Boden</b>
+   <div class="wxedit">
+    <div><label for="wtemp">Temperatur (°C)</label><input id="wtemp" inputmode="decimal" value="${v(w?.temp, 0)}"></div>
+    <div><label for="wrain">Regen (mm)</label><input id="wrain" inputmode="decimal" value="${v(w ? w.rain3h ?? w.precip : null)}"></div>
+    <div><label for="wwind">Wind (m/s)</label><input id="wwind" inputmode="decimal" value="${v(w ? w.wind / 3.6 : null)}"></div>
+    <div><label for="wdir">Wind aus</label><select class="shoe" id="wdir" style="margin-top:4px">${DIRS.map(([d, n]) => `<option value="${d}"${w && nearestDir(w.windDir) === d ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+   </div>
+   <div class="muted" style="margin-bottom:6px">Boden (optional)</div>
+   <div id="wgbox">${groundChips('wg', ed.ground, null)}</div>
+   ${canArchive ? '<button type="button" class="full" id="wxarch" style="margin:6px 0">Wetter aus dem Archiv laden</button>' : ''}
+   <div style="display:flex;gap:8px;margin-top:6px"><button class="pri" type="submit" style="flex:2">Speichern</button><button type="button" id="wxcancel" style="flex:1">Abbrechen</button></div>
+   <p class="muted" style="margin-top:8px">Den Wind längs der Bahn rechnet die App aus Wind und Laufrichtung der Strecke.</p>
+  </form>`
+}
+
+/** Eingaben lesen; leer = kein Wetter, 'bad' = keine Zahl */
+function readWx(f: HTMLFormElement, old: Weather | null): Weather | null | 'bad' {
+  const val = (id: string) => (f.querySelector<HTMLInputElement>('#' + id)!.value).trim().replace(',', '.')
+  const raw = [val('wtemp'), val('wrain'), val('wwind')]
+  if (raw.every(x => x === '')) return null
+  const [t, r, w] = raw.map(x => x === '' ? 0 : Number(x))
+  if (![t, r, w].every(isFinite) || r < 0 || w < 0 || w > 60 || t < -40 || t > 50) return 'bad'
+  const dir = Number(f.querySelector<HTMLSelectElement>('#wdir')!.value)
+  // Richtung behalten, wenn sie zur gewaehlten Himmelsrichtung passt (genauer als 45°-Schritte)
+  const windDir = old && nearestDir(old.windDir) === dir ? old.windDir : dir
+  const changed = !old || Math.round(old.temp) !== Math.round(t) || Math.abs((old.rain3h ?? old.precip) - r) > 0.05 || Math.abs(old.wind / 3.6 - w) > 0.05 || windDir !== old.windDir
+  if (!changed) return old
+  return {
+    temp: t, precip: r, rain3h: r, wind: Math.round(w * 3.6 * 10) / 10, windDir,
+    code: old && Math.abs((old.rain3h ?? old.precip) - r) <= 0.05 ? old.code : r > 0 ? 61 : old && old.code < 51 ? old.code : 3, src: 'hand'
+  }
 }
