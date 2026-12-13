@@ -14,6 +14,7 @@ import stats from './views/stats'
 import hist from './views/hist'
 import sdetail from './views/sdetail'
 import admin from './views/admin'
+import arena from './views/arena'
 
 route('login', login, null)
 route('group', group, 'group')
@@ -25,6 +26,7 @@ route('stats', stats, 'stats')
 route('hist', hist, 'hist')
 route('sdetail', sdetail, 'hist')
 route('admin', admin, 'group')
+route('arena', arena, 'session')
 
 // Ohne Konto nur der Login, mit Konto kein Login. Admin-Bereich nur fuer Admins.
 setGuard(name => {
