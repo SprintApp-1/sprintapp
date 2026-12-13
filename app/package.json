@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node src/lib/clock.test.ts && node src/lib/strip.test.ts && node src/lib/geo.test.ts"
+    "test": "node src/lib/clock.test.ts && node src/lib/strip.test.ts && node src/lib/geo.test.ts && node src/lib/wind.test.ts"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.23",

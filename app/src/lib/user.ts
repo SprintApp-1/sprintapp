@@ -1,5 +1,6 @@
 import { $ } from './dom'
 import { supabase } from './supabase'
+import { clearCache, isNetError, readCache, writeCache } from './cache'
 
 export type Profile = { id: string; name: string; is_admin: boolean }
 
@@ -32,6 +33,10 @@ const ERRORS: Record<string, string> = {
   track_not_allowed: 'Diese Strecke dürfen nur ändern, wer sie angelegt hat, und Gruppen-Admins.',
   arena_invalid: 'Diese Arena gibt es nicht.',
   too_many_tracks: 'Deine Gruppe hat schon 200 Strecken.',
+  track_invalid: 'Diese Strecke gehört nicht zu deiner Gruppe.',
+  ground_invalid: 'Diese Bodenangabe geht nicht.',
+  weather_invalid: 'Diese Wetterangaben gehen nicht.',
+  offline_invalid: 'Diese Offline-Session lässt sich nicht hochladen.',
   'Invalid login credentials': 'Dieser Key ist unbekannt.'
 }
 export function errorText(e: unknown) {
@@ -62,20 +67,27 @@ export function newLoginKey() {
 
 async function loadProfile() {
   const sb = need()
-  const { data: u } = await sb.auth.getUser()
+  const { data: u, error: ue } = await sb.auth.getUser()
+  if (ue && isNetError(ue)) throw ue
   if (!u.user) { profile = null; return null }
   const { data, error } = await sb.from('profiles').select('id,name,is_admin').eq('id', u.user.id).maybeSingle()
   if (error) throw error
   profile = data
+  if (data) writeCache('profile', data)
   return profile
 }
 
 /** Beim Start: bestehende Sitzung wiederherstellen */
 export async function restore() {
   if (!supabase) return null
-  const { data } = await supabase.auth.getSession()
-  if (!data.session) return null
-  try { return await loadProfile() } catch { return null }
+  // Offline (Ticket 16): mit dem zuletzt angemeldeten Konto weiter, Daten aus dem Speicher des Handys
+  const saved = readCache<Profile>('profile')
+  const offline = () => { profile = saved; return profile }
+  let session = null
+  try { session = (await supabase.auth.getSession()).data.session } catch { /* ohne Netz */ }
+  if (!session) return saved && !navigator.onLine ? offline() : null
+  if (!navigator.onLine && saved?.id === session.user.id) return offline()
+  try { return await loadProfile() } catch { return saved && saved.id === session.user.id ? offline() : null }
 }
 
 export async function login(loginKey: string) {
@@ -108,6 +120,7 @@ export async function register(invite: string, name: string) {
 export async function logout() {
   if (supabase) await supabase.auth.signOut()
   profile = null
+  clearCache()
   showUser()
 }
 

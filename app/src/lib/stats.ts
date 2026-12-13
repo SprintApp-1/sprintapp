@@ -1,6 +1,8 @@
 import { supabase } from './supabase'
 import type { Weather } from './weather'
 import type { ShoeKind, ShoePick } from './shoes'
+import { cached } from './cache'
+import { windMatches, type Ground, type WindFilter } from './wind'
 
 /** Erst mit Schuh-Spalten lesen; ohne Migration 0007 klappt es ohne sie */
 async function withShoes<T>(q: (cols: string) => PromiseLike<{ data: T | null; error: unknown }>, base: string) {
@@ -9,7 +11,20 @@ async function withShoes<T>(q: (cols: string) => PromiseLike<{ data: T | null; e
 }
 
 export type RunRow = { time: number; user_id: string; created_at: string; session_id: string; shoe_kind?: ShoeKind | null; shoe_id?: string | null }
-export type SessionRow = { id: string; distance: number; created_at: string; place: string | null; weather: Weather | null; created_by: string | null; sync_code?: string }
+export type SessionRow = {
+  id: string; distance: number; created_at: string; place: string | null; weather: Weather | null; created_by: string | null; sync_code?: string
+  // Ticket 14 (ab Migration 0009)
+  track_id?: string | null; wind_along?: number | null; ground?: Ground | null; lat?: number | null; lon?: number | null
+  tracks?: { name: string; arenas: { name: string } | null } | null
+}
+const S_BASE = 'id,distance,created_at,place,weather,created_by,sync_code'
+const S_MORE = ',track_id,wind_along,ground,lat,lon,tracks(name,arenas(name))'
+/** Erst mit den neuen Spalten lesen; ohne Migration 0009 klappt es ohne sie */
+async function withConditions<T>(q: (cols: string) => PromiseLike<{ data: T | null; error: unknown }>, base: string) {
+  const a = await q(base + S_MORE)
+  return a.error ? q(base) : a
+}
+const toSession = <T extends SessionRow>(s: T): T => ({ ...s, distance: Number(s.distance), wind_along: s.wind_along == null ? null : Number(s.wind_along) })
 export type EditRun = { id: string; time: number; user_id: string; recorded_by: string | null; edited_at: string | null; shoe_kind?: ShoeKind | null; shoe_id?: string | null }
 
 function sb() {
@@ -18,9 +33,11 @@ function sb() {
 }
 
 /** Alle Sessions und Laeufe einer Gruppe (fuer eine Freundesgruppe klein genug, um im Browser zu rechnen) */
-export async function groupData(gid: string) {
-  const { data: sessions, error: e1 } = await sb()
-    .from('sessions').select('id,distance,created_at,place,weather,created_by,sync_code').eq('group_id', gid).order('created_at', { ascending: false })
+export function groupData(gid: string) { return cached('data.' + gid, () => loadGroupData(gid)) }
+
+async function loadGroupData(gid: string) {
+  const { data: sessions, error: e1 } = await withConditions(c => sb()
+    .from('sessions').select(c).eq('group_id', gid).order('created_at', { ascending: false }).returns<SessionRow[]>(), S_BASE)
   if (e1) throw e1
   const ids = (sessions ?? []).map(s => s.id)
   let runs: RunRow[] = []
@@ -32,7 +49,7 @@ export async function groupData(gid: string) {
   // Nachgetragene Zeiten zaehlen am Tag der Session, nicht am Tag des Eintragens
   const when = new Map((sessions ?? []).filter(s => s.sync_code === '----').map(s => [s.id, s.created_at as string]))
   runs = runs.map(r => when.has(r.session_id) ? { ...r, created_at: when.get(r.session_id)! } : r)
-  return { sessions: (sessions ?? []).map(s => ({ ...s, distance: Number(s.distance) })) as SessionRow[], runs }
+  return { sessions: (sessions ?? []).map(toSession), runs }
 }
 
 export async function saveRuns(sid: string, items: { user_id: string; time: number; shoe_kind?: string | null; shoe_id?: string | null }[]) {
@@ -47,12 +64,12 @@ export function openSession(id: string | null) { openSessionId = id }
 
 /** Eine Session mit allen Zeiten zum Bearbeiten */
 export async function sessionDetail(sid: string) {
-  const { data: s, error: e1 } = await sb().from('sessions').select('id,distance,created_at,place,weather,created_by,group_id,sync_code').eq('id', sid).single()
-  if (e1) throw e1
+  const { data: s, error: e1 } = await withConditions(c => sb().from('sessions').select(c).eq('id', sid).single<SessionRow & { group_id: string }>(), S_BASE + ',group_id')
+  if (e1 || !s) throw e1
   const { data: rs, error: e2 } = await withShoes(c => sb().from('runs').select(c).eq('session_id', sid).order('time').returns<EditRun[]>(), 'id,time,user_id,recorded_by,edited_at')
   if (e2) throw e2
   return {
-    session: { ...s, distance: Number(s.distance) } as SessionRow & { group_id: string },
+    session: toSession(s),
     runs: (rs ?? []).map(r => ({ ...r, time: Number(r.time) })) as EditRun[]
   }
 }
@@ -74,11 +91,17 @@ export async function addRun(sid: string, time: number, user: string, shoe: Shoe
 export const isManual = (s: { sync_code?: string }) => s.sync_code === '----'
 
 /** Alte Session ohne Aufnahme anlegen, gibt die id zurueck */
-export async function addPastSession(gid: string, dist: number, at: Date, place: string) {
-  const { data, error } = await sb().rpc('add_past_session', { gid, dist, at: at.toISOString(), place_name: place })
+export async function addPastSession(gid: string, dist: number, at: Date, place: string, trackId: string | null = null) {
+  const { data, error } = await sb().rpc('add_past_session', { gid, dist, at: at.toISOString(), place_name: place, ...(trackId ? { tid: trackId } : {}) })
   if (error) throw error
   return data as string
 }
+/** Ort, Wetter und Boden einer Session setzen; den Wind laengs der Bahn rechnet der Server */
+export async function setConditions(sid: string, c: { place: string | null; lat: number | null; lon: number | null; weather: Weather | null; ground: Ground | null }) {
+  const { error } = await sb().rpc('set_session_weather', { sid, place_name: c.place ?? '', la: c.lat, lo: c.lon, w: c.weather, gr: c.ground })
+  if (error) throw error
+}
+
 export async function deleteSession(sid: string) {
   const { error } = await sb().rpc('delete_session', { sid })
   if (error) throw error
@@ -86,19 +109,32 @@ export async function deleteSession(sid: string) {
 
 // --- Auswertungen (reine Funktionen) ---
 
+/** Sessions nach Wind (laengs der Bahn) und Boden filtern (Ticket 14) */
+export type CondFilter = { wind: WindFilter; ground: '' | 'dry' | 'wet' }
+export function filterSessions(sessions: SessionRow[], f: CondFilter) {
+  return sessions.filter(s => windMatches(s.wind_along, f.wind) &&
+    (!f.ground || (f.ground === 'dry' ? s.ground === 'dry' : s.ground === 'wet' || s.ground === 'damp')))
+}
+
 export function distanceOf(sessions: SessionRow[]) {
   const m = new Map(sessions.map(s => [s.id, s]))
   return (r: RunRow) => m.get(r.session_id)
 }
 
-/** Bestzeit je Person fuer eine Distanz, schnellste zuerst */
-export function bests(runs: RunRow[], sessions: SessionRow[], distance: number) {
+/**
+ * Bestzeit je Person fuer eine Distanz, schnellste zuerst.
+ * Mit timeOf laesst sich eine andere Zeit werten (windbereinigt, Ticket 15); ohne Wert zaehlt der Lauf dann nicht.
+ */
+export function bests(runs: RunRow[], sessions: SessionRow[], distance: number, timeOf?: (r: RunRow, s: SessionRow) => number | null) {
   const of = distanceOf(sessions)
   const best = new Map<string, number>()
   for (const r of runs) {
-    if (of(r)?.distance !== distance) continue
+    const s = of(r)
+    if (s?.distance !== distance) continue
+    const t = timeOf ? timeOf(r, s) : r.time
+    if (t == null) continue
     const b = best.get(r.user_id)
-    if (b === undefined || r.time < b) best.set(r.user_id, r.time)
+    if (b === undefined || t < b) best.set(r.user_id, t)
   }
   return [...best].map(([user_id, time]) => ({ user_id, time })).sort((a, b) => a.time - b.time)
 }

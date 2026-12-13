@@ -1,5 +1,6 @@
 import { load, save } from './dom'
 import { supabase } from './supabase'
+import { cached } from './cache'
 
 export type Member = { user_id: string; role: 'admin' | 'member'; joined_at: string; name: string }
 export type Group = { id: string; name: string; join_code: string; members: Member[] }
@@ -21,6 +22,12 @@ type Row = { id: string; name: string; join_code: string; group_members: { user_
 
 /** Alle eigenen Gruppen mit Mitgliedern. Waehlt eine aktive Gruppe, falls noch keine gilt. */
 export async function myGroups(): Promise<Group[]> {
+  const groups = await cached('groups', loadGroups)
+  if (!groups.some(g => g.id === activeGroupId)) setActiveGroup(groups[0]?.id ?? null)
+  return groups
+}
+
+async function loadGroups(): Promise<Group[]> {
   const { data, error } = await sb()
     .from('groups')
     .select('id,name,join_code,group_members(user_id,role,joined_at,profiles(name))')
@@ -34,7 +41,6 @@ export async function myGroups(): Promise<Group[]> {
       .map(m => ({ user_id: m.user_id, role: m.role, joined_at: m.joined_at, name: m.profiles?.name ?? '?' }))
       .sort((a, b) => a.name.localeCompare(b.name, 'de'))
   }))
-  if (!groups.some(g => g.id === activeGroupId)) setActiveGroup(groups[0]?.id ?? null)
   return groups
 }
 

@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { cached } from './cache'
 import { load, save } from './dom'
 import type { LatLon, TrackPoints } from './geo'
 
@@ -25,7 +26,8 @@ const ARENA = 'sprintapp.arena'
 export let lastArenaId: string | null = load<string | null>(ARENA, null)
 export function setLastArena(id: string) { lastArenaId = id; save(ARENA, id) }
 
-export async function allArenas(): Promise<Arena[]> {
+export function allArenas(): Promise<Arena[]> { return cached('arenas', loadArenas) }
+async function loadArenas(): Promise<Arena[]> {
   const { data, error } = await sb().from('arenas').select('id,name,place,lat,lon,zoom').order('created_at')
   if (error) throw error
   return (data ?? []) as Arena[]
@@ -40,7 +42,10 @@ const toTrack = (r: Row): Track => ({
 })
 
 /** Strecken einer Gruppe, optional nur in einer Arena */
-export async function groupTracks(groupId: string, arenaId?: string): Promise<Track[]> {
+export function groupTracks(groupId: string, arenaId?: string): Promise<Track[]> {
+  return cached(`tracks.${groupId}.${arenaId ?? ''}`, () => loadTracks(groupId, arenaId))
+}
+async function loadTracks(groupId: string, arenaId?: string): Promise<Track[]> {
   let q = sb().from('tracks')
     .select('id,group_id,arena_id,name,distance,bearing,created_by,start_lat,start_lon,curve_lat,curve_lon,finish_lat,finish_lon,profiles:created_by(name)')
     .eq('group_id', groupId)

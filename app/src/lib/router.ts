@@ -29,9 +29,13 @@ function render() {
   if (name !== wanted) { location.replace('#/' + name); return }
   const r = routes[name]
   if (cleanup) cleanup()
-  const el = $('#view')
-  el.innerHTML = ''
-  el.scrollTop = 0
+  const main = $('#view')
+  main.innerHTML = ''
+  main.scrollTop = 0
+  // Jeder Screen bekommt einen frischen Behaelter: kommt eine alte Antwort vom Server zu spaet,
+  // schreibt sie in den abgehaengten Behaelter und nicht ueber den neuen Screen
+  const el = document.createElement('div')
+  main.appendChild(el)
   cleanup = r.view(el)
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.go === r.tab))
   $('#tabs').hidden = r.tab === null
