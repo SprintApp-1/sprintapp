@@ -27,6 +27,11 @@ const ERRORS: Record<string, string> = {
   date_invalid: 'Dieses Datum geht nicht.',
   not_allowed: 'Diese Zeit darf nur ändern, wer sie gespeichert oder die Session angelegt hat, oder ein Admin.',
   sync_code_invalid: 'Zu diesem Code gibt es keine offene Session in deinen Gruppen.',
+  track_name_invalid: 'Der Name der Strecke muss 1 bis 40 Zeichen lang sein.',
+  track_points_invalid: 'Start und Ziel der Strecke fehlen oder liegen aufeinander.',
+  track_not_allowed: 'Diese Strecke dürfen nur ändern, wer sie angelegt hat, und Gruppen-Admins.',
+  arena_invalid: 'Diese Arena gibt es nicht.',
+  too_many_tracks: 'Deine Gruppe hat schon 200 Strecken.',
   'Invalid login credentials': 'Dieser Key ist unbekannt.'
 }
 export function errorText(e: unknown) {

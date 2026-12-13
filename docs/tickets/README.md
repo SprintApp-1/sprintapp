@@ -19,7 +19,7 @@ Reihenfolge = Abhängigkeiten. Jedes Ticket ist einzeln testbar.
 | 10 | [Key-Eingabe tolerant machen](10-key-eingabe.md) | erledigt |
 | 11 | [Solo-Modus mit einem Handy](11-solo-modus.md) | erledigt |
 | 12 | [Zeiten einer Session bearbeiten](12-zeiten-bearbeiten.md) | erledigt |
-| 13 | [Arenen und Strecken auf der Karte](13-arenen-strecken.md) | offen |
+| 13 | [Arenen und Strecken auf der Karte](13-arenen-strecken.md) | erledigt |
 | 14 | [Session mit Arena, Wetter, Wind und Boden](14-session-arena-wetter.md) | offen |
 | 15 | [Windbereinigte Zeit (optional)](15-windbereinigt.md) | offen |
 | 16 | [Offline-Modus für „Allein“](16-offline-allein.md) | offen |

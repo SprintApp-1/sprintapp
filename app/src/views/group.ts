@@ -37,7 +37,8 @@ export default function group(el: HTMLElement) {
    }).join('')}</div>
    <div class="dots" id="dots">${dists.map((dist, i) => `<button data-i="${i}" class="${i === slide ? 'on' : ''}" aria-label="Bestzeiten ${fmtM(dist)}">${fmtM(dist)}</button>`).join('')}</div>
   </div>
-  <button class="pri full" data-go="session">Neue Session starten</button>` : `
+  <button class="pri full" data-go="session">Neue Session starten</button>
+  <button class="ghost full" style="margin-top:6px" data-go="arena">Arenen und Strecken der Gruppe ›</button>` : `
   <h1>Hallo ${esc(profile?.name ?? '')}!</h1>
   <p class="sub">Du bist noch in keiner Gruppe. Leg eine an oder tritt mit dem Gruppen-Code eines Freundes bei.</p>`) + `
   ${profile?.is_admin ? '<button class="ghost full" style="margin-top:8px" data-go="admin">Freund per Key einladen</button>' : ''}

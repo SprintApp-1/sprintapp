@@ -20,3 +20,5 @@
 - Distanz der Strecke prüft die App grob gegen den Abstand auf der Karte (Warnung bei mehr als 10 % Abweichung)
 
 **SQL nötig:** ja, eine Migration.
+
+**Status:** erledigt. Umgesetzt: Bereich „Arenen und Strecken“ (aus „Neue Session“ und der Gruppe), Satellitenkarte mit den Strecken der Gruppe, Strecke anlegen/ändern/löschen mit Punkten auf der Karte (verschiebbar), „gleiches Ziel wie …“, Kurve mit Kurvenausgang, Vorschlag der drei Standardstrecken (Ziel einmal, dann die Starts), Abstandsprüfung mit Warnung ab 10 % und Laufrichtung. Die Arena liegt auf der Adresse des NLG (Ravensberger Straße 11, Oerlinghausen); die Bahn sucht man auf der Karte. SQL: `0008_tracks.sql`.

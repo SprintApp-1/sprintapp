@@ -20,6 +20,7 @@ export default function session(el: HTMLElement) {
    <span class="chip"><span id="wx">…</span></span></div>
    <div class="muted" style="margin-top:8px">Wetter und Standort werden automatisch zur Session gespeichert.</div>
   </div>
+  <button class="ghost full" data-go="arena" style="margin:-4px 0 0">Arenen und Strecken ›</button>
   <h2>Sprintform</h2>
   <div class="seg" id="forms"></div>
   <div class="card" id="formedit" hidden>
