@@ -9,9 +9,12 @@ import { errorText, profile } from '../lib/user'
 import { allArenas, groupTracks, lastArenaId, setLastArena, type Arena, type Track } from '../lib/tracks'
 import { suggestGround, windAlong, type Ground } from '../lib/wind'
 import { groundChips, pickGround, windBox, wxGrid } from '../lib/condui'
+import { KIND_NAMES, RELAY_DIST, START_DISTS, type Kind } from '../lib/modes'
 
 const PEN = '<svg viewBox="0 0 24 24"><path d="M4 20h4L18.4 9.6a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.6 8.4l3 3"/></svg>'
 const TRACK = 'sprintapp.track'   // zuletzt gewaehlte Strecke ('' = ohne Strecke)
+const MODE = 'sprintapp.mode'     // Ticket 21: Sprint, Start ueben, Staffel
+const SDIST = 'sprintapp.startdist'
 
 /** Ort und Wetter, die an die neue Session gehen */
 type Spot = { place: string; lat: number | null; lon: number | null; weather: Weather | null }
@@ -22,11 +25,14 @@ export default function session(el: HTMLElement) {
     ' · ' + now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
   el.innerHTML = `
   <h1>Neue Session</h1>
+  <div class="seg" id="mode">${KIND_NAMES.map(([k, n]) => `<button type="button" data-k="${k}">${n}</button>`).join('')}</div>
+  <div id="modebox"></div>
   <div class="card">
    <div class="row"><div class="grow"><b id="aname">Arena wird geladen …</b><div class="muted" id="aplace">${when}</div></div>
    <select class="shoe" id="asel" hidden style="width:auto;max-width:48%" aria-label="Arena wählen"></select></div>
   </div>
   <button class="ghost full" data-go="arena" style="margin:-4px 0 0">Arenen und Strecken ›</button>
+  <div id="sprintbox">
   <h2>Strecke</h2>
   <div class="seg" id="tracks" style="flex-wrap:wrap"></div>
   <p class="muted" id="thint" hidden style="margin:-4px 0 12px"></p>
@@ -40,6 +46,7 @@ export default function session(el: HTMLElement) {
     </div>
     <div class="hint" id="formhint">Über das × entfernst du eine Distanz.</div>
    </div>
+  </div>
   </div>
   <div class="card" id="wx">
    <div class="row"><span class="muted" id="wxtitle">Wetter</span><span class="muted" style="font-size:12px" id="wxsrc">automatisch</span></div>
@@ -64,6 +71,12 @@ export default function session(el: HTMLElement) {
   let tracks: Track[] = []
   let track: Track | null = null
   let ground: Ground | null = null
+  let mode = load<Kind>(MODE, 'sprint')
+  if (!['sprint', 'start', 'relay'].includes(mode)) mode = 'sprint'
+  let startDist = load<number>(SDIST, 30)
+  if (!START_DISTS.includes(startDist)) startDist = 30
+  /** Strecke gilt nur im normalen Sprint */
+  const effTrack = () => mode === 'sprint' ? track : null
   let spot: Promise<Spot> = Promise.resolve({ place: '', lat: null, lon: null, weather: null })
   let shown: Spot | null = null
   let alive = true
@@ -112,10 +125,35 @@ export default function session(el: HTMLElement) {
     if (b) chooseTrack(tracks.find(t => t.id === b.dataset.t) ?? null)
   }
 
+  // ---------- Modus (Ticket 21) ----------
+  const renderMode = () => {
+    el.querySelectorAll<HTMLElement>('#mode button').forEach(b => b.classList.toggle('on', b.dataset.k === mode))
+    $('#sprintbox', el).hidden = mode !== 'sprint'
+    $('#modebox', el).innerHTML = mode === 'start' ? `
+      <h2>Start üben</h2>
+      <div class="seg" id="sdist">${START_DISTS.map(n => `<button type="button" data-d="${n}" class="${n === startDist ? 'on' : ''}">${n} m</button>`).join('')}</div>
+      <p class="muted" style="margin:-4px 0 12px">Einzelstarts mit eigenen Bestzeiten „Start ${startDist} m“, getrennt von normalen Läufen.</p>`
+      : mode === 'relay' ? `
+      <div class="card"><b>Staffel 4 × 100 m</b>
+       <p class="muted" style="margin:6px 0 0">Das Zielgerät misst die Gesamtzeit. Das Startgerät wird nach dem Schuss zum Wechselgerät: Wer im Innenraum steht, tippt bei jedem Stabwechsel. Die vier Läufer wählst du am Zielgerät.</p></div>` : ''
+    const sd = el.querySelector<HTMLElement>('#sdist')
+    if (sd) sd.onclick = e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-d]')
+      if (b) { startDist = +b.dataset.d!; save(SDIST, startDist); renderMode() }
+    }
+    busy(false)
+  }
+  $('#mode', el).onclick = e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-k]')
+    if (!b || b.dataset.k === mode) return
+    mode = b.dataset.k as Kind; save(MODE, mode)
+    renderMode(); loadWeather()
+  }
+
   // ---------- Wetter ----------
   const at = (t: Track) => `${t.finish[0].toFixed(3)},${t.finish[1].toFixed(3)}`
   function loadWeather() {
-    const t = track
+    const t = effTrack()
     if (t) {
       // Wetter fuer die Koordinaten der Strecke (Ziel), Ort = Arena
       const k = at(t)
@@ -130,7 +168,7 @@ export default function session(el: HTMLElement) {
     void mine.then(s => {
       if (!alive || mine !== spot) return
       shown = s
-      const wa = t && s.weather ? windAlong(s.weather.wind, s.weather.windDir, t.bearing) : null
+      const wa = t && s.weather && t.distance < 300 && !t.loop ? windAlong(s.weather.wind, s.weather.windDir, t.bearing) : null
       $('#wxsrc', el).textContent = s.weather ? 'automatisch' : online() ? '' : 'offline'
       $('#wxbody', el).innerHTML = s.weather
         ? wxGrid(s.weather) + windBox(wa) + (t ? '' : `<div class="muted" style="margin-top:8px">${esc(s.place || 'Ohne Standort')}</div>`)
@@ -156,16 +194,16 @@ export default function session(el: HTMLElement) {
   const busy = (b: boolean) => {
     const off = !online()
     el.querySelectorAll<HTMLButtonElement>('#as-start,#as-goal,#as-solo,#codeform button').forEach(x => {
-      const needsNet = x.id !== 'as-solo'
+      const needsNet = x.id !== 'as-solo' || mode === 'relay'
       x.disabled = b || !activeGroupId || (off && needsNet)
     })
     $('#offnote', el).hidden = !off
+    $('#offnote', el).textContent = mode === 'relay' ? 'Offline: Staffel braucht Internet.' : 'Offline: nur „Allein“ geht. Die Zeiten werden hochgeladen, sobald du wieder Netz hast.'
     $('#as-start', el).textContent = off ? 'Startgerät · braucht Internet' : 'Startgerät · Kommando und Schuss'
     $('#as-goal', el).textContent = off ? 'Zielgerät · braucht Internet' : 'Zielgerät · filmt die Ziellinie'
     if (off) $('#codeform', el).hidden = true
   }
-  busy(false)
-  const distance = () => track?.distance ?? curForm
+  const distance = () => mode === 'relay' ? RELAY_DIST : mode === 'start' ? startDist : track?.distance ?? curForm
   const attach = (sid: string) => {
     const g = ground
     spot.then(p => supabase?.rpc('set_session_weather', { sid, place_name: p.place, la: p.lat, lo: p.lon, w: p.weather, gr: g })).catch(() => {})
@@ -174,6 +212,7 @@ export default function session(el: HTMLElement) {
     if (!activeGroupId) return
     busy(true); smsg('')
     try {
+      const track = effTrack()
       if (solo && !online()) {
         // Ohne Netz: Session nur auf diesem Handy, Standort per GPS wenn ohne Strecke
         let lat = track?.finish[0] ?? null, lon = track?.finish[1] ?? null
@@ -183,15 +222,17 @@ export default function session(el: HTMLElement) {
         }
         startOfflineSolo({
           oid: crypto.randomUUID(), user: profile!.id, group_id: activeGroupId, distance: distance(), at: new Date().toISOString(),
-          track_id: track?.id ?? null, place: arena && track ? arena.name : '', lat, lon, weather: null, ground
+          track_id: track?.id ?? null, place: arena && track ? arena.name : '', lat, lon, weather: null, ground,
+          kind: mode === 'start' ? 'start' : 'sprint'
         })
         go('goal'); return
       }
-      if (solo) await startSolo(activeGroupId, distance(), track?.id ?? null)
-      else await startSession(activeGroupId, distance(), track?.id ?? null)
+      if (solo) await startSolo(activeGroupId, distance(), track?.id ?? null, mode)
+      else await startSession(activeGroupId, distance(), track?.id ?? null, mode)
       attach(current!.id)
       const w = shown?.weather
-      if (track && w) saveCurrent({ ...current!, wind: windAlong(w.wind, w.windDir, track.bearing) })
+      // Ab 300 m und bei Runden kein Wind laengs der Bahn
+      if (track && w && track.distance < 300 && !track.loop) saveCurrent({ ...current!, wind: windAlong(w.wind, w.windDir, track.bearing) })
       go(solo ? 'goal' : 'start')
     } catch (e) { smsg(errorText(e)) } finally { if (alive) busy(false) }
   }
@@ -248,6 +289,7 @@ export default function session(el: HTMLElement) {
   input.onkeydown = e => { if (e.key === 'Enter') $('#addform', el).click() }
   renderForms()
   renderGround()
+  renderMode()
 
   // Arenen laden, die zuletzt gewaehlte vorauswaehlen
   allArenas().then(a => {

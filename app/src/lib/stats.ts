@@ -3,6 +3,7 @@ import type { Weather } from './weather'
 import type { ShoeKind, ShoePick } from './shoes'
 import { cached } from './cache'
 import { windMatches, type Ground, type WindFilter } from './wind'
+import { statDist, type Kind } from './modes'
 
 /** Erst mit Schuh-Spalten lesen; ohne Migration 0007 klappt es ohne sie */
 async function withShoes<T>(q: (cols: string) => PromiseLike<{ data: T | null; error: unknown }>, base: string) {
@@ -16,14 +17,24 @@ export type SessionRow = {
   // Ticket 14 (ab Migration 0009)
   track_id?: string | null; wind_along?: number | null; ground?: Ground | null; lat?: number | null; lon?: number | null
   tracks?: { name: string; arenas: { name: string } | null } | null
+  // Ticket 21 (ab Migration 0010)
+  kind?: Kind
+}
+/** Staffel (Ticket 21): vier Personen in Reihenfolge, Gesamtzeit, drei Wechsel seit dem Schuss */
+export type RelayRow = {
+  id: string; session_id: string; runners: string[]; total: number; exchanges: number[] | null
+  created_at: string; recorded_by: string | null; edited_at?: string | null
 }
 const S_BASE = 'id,distance,created_at,place,weather,created_by,sync_code'
 const S_MORE = ',track_id,wind_along,ground,lat,lon,tracks(name,arenas(name))'
-/** Erst mit den neuen Spalten lesen; ohne Migration 0009 klappt es ohne sie */
+/** Erst mit den neuen Spalten lesen; ohne Migration 0010 bzw. 0009 klappt es ohne sie */
 async function withConditions<T>(q: (cols: string) => PromiseLike<{ data: T | null; error: unknown }>, base: string) {
-  const a = await q(base + S_MORE)
-  return a.error ? q(base) : a
+  const a = await q(base + S_MORE + ',kind')
+  if (!a.error) return a
+  const b = await q(base + S_MORE)
+  return b.error ? q(base) : b
 }
+const toRelay = (r: RelayRow): RelayRow => ({ ...r, total: Number(r.total), exchanges: r.exchanges ? r.exchanges.map(Number) : null })
 const toSession = <T extends SessionRow>(s: T): T => ({ ...s, distance: Number(s.distance), wind_along: s.wind_along == null ? null : Number(s.wind_along) })
 export type EditRun = { id: string; time: number; user_id: string; recorded_by: string | null; edited_at: string | null; shoe_kind?: ShoeKind | null; shoe_id?: string | null }
 
@@ -49,7 +60,15 @@ async function loadGroupData(gid: string) {
   // Nachgetragene Zeiten zaehlen am Tag der Session, nicht am Tag des Eintragens
   const when = new Map((sessions ?? []).filter(s => s.sync_code === '----').map(s => [s.id, s.created_at as string]))
   runs = runs.map(r => when.has(r.session_id) ? { ...r, created_at: when.get(r.session_id)! } : r)
-  return { sessions: (sessions ?? []).map(toSession), runs }
+  // Staffeln (ab Migration 0010)
+  let relays: RelayRow[] = []
+  const rids = (sessions ?? []).filter(s => s.kind === 'relay').map(s => s.id)
+  if (rids.length) {
+    const { data } = await sb().from('relays').select('id,session_id,runners,total,exchanges,created_at,recorded_by').in('session_id', rids).returns<RelayRow[]>()
+    relays = (data ?? []).map(toRelay)
+  }
+  // Start-Uebungen zaehlen getrennt: Distanz negativ (−30 = „Start 30 m“)
+  return { sessions: (sessions ?? []).map(toSession).map(x => ({ ...x, distance: statDist(x) })), runs, relays }
 }
 
 export async function saveRuns(sid: string, items: { user_id: string; time: number; shoe_kind?: string | null; shoe_id?: string | null }[]) {
@@ -74,6 +93,25 @@ export async function sessionDetail(sid: string) {
   }
 }
 
+/** Staffeln einer Session zum Bearbeiten */
+export async function sessionRelays(sid: string) {
+  const { data, error } = await sb().from('relays').select('id,session_id,runners,total,exchanges,created_at,recorded_by,edited_at').eq('session_id', sid).order('total').returns<RelayRow[]>()
+  if (error) throw error
+  return (data ?? []).map(toRelay)
+}
+export async function saveRelay(sid: string, runners: string[], total: number, exchanges: number[] | null) {
+  const { error } = await sb().rpc('save_relay', { sid, rs: runners, tot: total, ex: exchanges })
+  if (error) throw error
+}
+export async function updateRelay(rid: string, runners: string[], total: number, exchanges: number[] | null) {
+  const { error } = await sb().rpc('update_relay', { rid, rs: runners, tot: total, ex: exchanges })
+  if (error) throw error
+}
+export async function deleteRelay(rid: string) {
+  const { error } = await sb().rpc('delete_relay', { rid })
+  if (error) throw error
+}
+
 export async function updateRun(rid: string, time: number, user: string, shoe: ShoePick) {
   const { error } = await sb().rpc('update_run', { rid, new_time: time, new_user: user, new_kind: shoe.kind, new_shoe: shoe.id })
   if (error) throw error
@@ -91,8 +129,8 @@ export async function addRun(sid: string, time: number, user: string, shoe: Shoe
 export const isManual = (s: { sync_code?: string }) => s.sync_code === '----'
 
 /** Alte Session ohne Aufnahme anlegen, gibt die id zurueck */
-export async function addPastSession(gid: string, dist: number, at: Date, place: string, trackId: string | null = null) {
-  const { data, error } = await sb().rpc('add_past_session', { gid, dist, at: at.toISOString(), place_name: place, ...(trackId ? { tid: trackId } : {}) })
+export async function addPastSession(gid: string, dist: number, at: Date, place: string, trackId: string | null = null, kind: Kind = 'sprint') {
+  const { data, error } = await sb().rpc('add_past_session', { gid, dist, at: at.toISOString(), place_name: place, ...(trackId ? { tid: trackId } : {}), ...(kind !== 'sprint' ? { k: kind } : {}) })
   if (error) throw error
   return data as string
 }

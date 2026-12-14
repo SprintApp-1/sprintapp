@@ -30,4 +30,4 @@
 - Erkennung mit Test-Videos bei 0°, 45° und 90°, plus Unit-Test für das Sammeln der Pixel entlang der Linie
 - Ton: Lautstärke-Pegel der Dateien prüfen, Ablauf mit „Ton testen“ im Browser; echte Prüfung nur auf iPhone und Android draußen
 
-**SQL nötig:** nein. **Status:** offen, noch nicht umsetzen (Louis, 13.12.).
+**SQL nötig:** nein. **Status:** erledigt (14.12.). Stimme: englische Ansagen als Audiodateien (erzeugt mit dem freien Sprachmodell Kokoro, Stimme „George“, britisch), Schuss als WAV, beides auf volle Lautstärke normalisiert. Echte Prüfung draußen auf iPhone und Android steht noch aus.

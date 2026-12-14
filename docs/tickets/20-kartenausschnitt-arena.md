@@ -30,4 +30,4 @@
 
 **SQL nötig:** ja, eine Migration (A und B zusammen).
 
-**Status:** offen.
+**Status:** erledigt (14.12.). A und B umgesetzt. Die neue Mitte (51,96300 / 8,65768) ist aus Louis' Screenshot geschätzt; passt sie nicht ganz, speichert ein Gruppen-Admin den Ausschnitt mit „Ausschnitt speichern“.

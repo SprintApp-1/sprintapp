@@ -26,9 +26,9 @@ Reihenfolge = Abhängigkeiten. Jedes Ticket ist einzeln testbar.
 | 17 | [Seite wackelt nicht, Icon ohne Rand](17-scrollen-icon.md) | erledigt |
 | 18 | [Bestzeiten zum Wischen, Tabelle aller Zeiten](18-bestzeiten-tabelle.md) | erledigt |
 | 19 | [Schuhwerk (optional)](19-schuhwerk.md) | erledigt |
-| 20 | [Kartenausschnitt der Arena passt auf die Bahn](20-kartenausschnitt-arena.md) | offen |
-| 21 | [Nebenmodi: Start üben, lange Strecken, Staffel](21-nebenmodi.md) | offen |
-| 22 | [Lauter Start, hörbare Kommandos, drehbare Ziellinie](22-ton-ziellinie.md) | offen |
-| 23 | [Profil: Name, Profilbild, eigene Bestzeiten](23-profil.md) | offen |
+| 20 | [Kartenausschnitt der Arena passt auf die Bahn](20-kartenausschnitt-arena.md) | erledigt |
+| 21 | [Nebenmodi: Start üben, lange Strecken, Staffel](21-nebenmodi.md) | erledigt |
+| 22 | [Lauter Start, hörbare Kommandos, drehbare Ziellinie](22-ton-ziellinie.md) | erledigt |
+| 23 | [Profil: Name, Profilbild, eigene Bestzeiten](23-profil.md) | erledigt |
 
 Zielerkennung: erst Tippen + Video, automatische Erkennung wird in 06 vorbereitet und direkt nach der fertigen App umgesetzt (Ticket 09).

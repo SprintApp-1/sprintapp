@@ -4,8 +4,8 @@ import { activeGroupId, myGroups, type Group } from '../lib/groups'
 import { compass, deviation, mapLength, runBearing, type LatLon, type TrackPoints } from '../lib/geo'
 import { boundsOf, curvePath, dot, drawTrack, L, satelliteMap } from '../lib/map'
 import {
-  addTrack, allArenas, deleteTrack, groupTracks, lastArenaId, samePoint, setLastArena, trackColor, updateTrack,
-  type Arena, type Track, type TrackInput
+  addTrack, allArenas, arenaView, deleteTrack, groupTracks, lastArenaId, resetArenaView, samePoint, setArenaView, setLastArena,
+  trackColor, updateTrack, type Arena, type ArenaView, type Track, type TrackInput
 } from '../lib/tracks'
 import { errorText, profile } from '../lib/user'
 
@@ -17,6 +17,7 @@ type Draft = {
   id: string | null          // bestehende Strecke beim Aendern
   name: string; nameTouched: boolean
   dist: number; other: boolean; curve: boolean
+  loop: boolean              // ganze Runde: Start = Ziel (Ticket 21)
   same: string               // id der Strecke, deren Ziel uebernommen wird ('' = eigenes Ziel)
   pts: Record<string, LatLon | null>
   sel: string | null          // welcher Punkt als Naechstes gesetzt wird
@@ -40,6 +41,8 @@ export default function arena(el: HTMLElement) {
   let group: Group | undefined
   let draft: Draft | null = null
   let msg = ''
+  let view: ArenaView | null = null   // Ausschnitt der Gruppe (Ticket 20)
+  let viewMsg = ''
   let map: L.Map | null = null
   const layer = L.layerGroup()
 
@@ -52,12 +55,12 @@ export default function arena(el: HTMLElement) {
   const canEdit = (t: Track) => t.created_by === profile?.id || isGroupAdmin()
 
   // ---------- Entwurf ----------
-  const pinsOf = (d: Draft): Pin[] => d.mode === 'std' ? STD : [
+  const pinsOf = (d: Draft): Pin[] => d.mode === 'std' ? STD : d.loop ? [{ key: 'start', label: 'Start und Ziel antippen', color: trackColor({ distance: d.dist }) }] : [
     ...(d.same ? [] : [{ key: 'finish', label: 'Ziel antippen', color: '#ffffff' }]),
     { key: 'start', label: 'Start antippen', color: trackColor({ distance: d.dist }) },
     ...(d.curve ? [{ key: 'curve', label: 'Kurvenausgang antippen (Beginn der Zielgeraden)', color: trackColor({ distance: d.dist }) }] : [])
   ]
-  const finishOf = (d: Draft): LatLon | null => d.same ? tracks.find(t => t.id === d.same)?.finish ?? null : d.pts.finish
+  const finishOf = (d: Draft): LatLon | null => d.loop ? d.pts.start : d.same ? tracks.find(t => t.id === d.same)?.finish ?? null : d.pts.finish
   const nextPin = (d: Draft) => pinsOf(d).find(p => !d.pts[p.key])?.key ?? null
   /** Fertige Strecken aus dem Entwurf (Standard: drei auf einmal) */
   const results = (d: Draft): (TrackInput | null)[] => {
@@ -71,16 +74,17 @@ export default function arena(el: HTMLElement) {
       ]
     }
     if (!f || !d.pts.start || (d.curve && !d.pts.curve) || !(d.dist > 0)) return [null]
+    if (d.loop) return [{ name: d.name.trim(), distance: d.dist, start: d.pts.start, curve: null, finish: d.pts.start, loop: true }]
     return [{ name: d.name.trim(), distance: d.dist, start: d.pts.start, curve: d.curve ? d.pts.curve : null, finish: f }]
   }
 
-  const newDraft = (): Draft => ({ mode: 'one', id: null, name: '100 m', nameTouched: false, dist: 100, other: false, curve: false, same: '', pts: {}, sel: null })
-  const stdDraft = (): Draft => ({ mode: 'std', id: null, name: '', nameTouched: true, dist: 0, other: false, curve: false, same: '', pts: {}, sel: null })
+  const newDraft = (): Draft => ({ mode: 'one', id: null, name: '100 m', nameTouched: false, dist: 100, other: false, curve: false, loop: false, same: '', pts: {}, sel: null })
+  const stdDraft = (): Draft => ({ mode: 'std', id: null, name: '', nameTouched: true, dist: 0, other: false, curve: false, loop: false, same: '', pts: {}, sel: null })
   const editDraft = (t: Track): Draft => {
     const shared = tracks.find(o => o.id !== t.id && samePoint(o.finish, t.finish))
     return {
       mode: 'one', id: t.id, name: t.name, nameTouched: true, dist: t.distance, other: ![60, 100, 200].includes(t.distance),
-      curve: !!t.curve, same: shared?.id ?? '', pts: { finish: t.finish, start: t.start, curve: t.curve }, sel: null
+      curve: !!t.curve, loop: !!t.loop, same: t.loop ? '' : shared?.id ?? '', pts: { finish: t.finish, start: t.start, curve: t.curve }, sel: null
     }
   }
 
@@ -121,9 +125,12 @@ export default function arena(el: HTMLElement) {
     hintEl.textContent = pin ? 'Tippe auf der Karte: ' + pin.label.replace(' antippen', '') : 'Alle Punkte gesetzt. Zum Korrigieren Punkte verschieben.'
     box.classList.toggle('picking', !!pin)
     if (fit) {
+      const home = view ?? ar
       const b = boundsOf(d ? [...tracks, ...results(d).filter((r): r is TrackInput => !!r)] : tracks)
-      if (b) map.fitBounds(b, { padding: [30, 30], maxZoom: 19 })
-      else if (ar) map.setView([ar.lat, ar.lon], ar.zoom)
+      // Neue Strecke: im gespeicherten Ausschnitt der Gruppe anfangen (Ticket 20)
+      if (d && !d.id && view && !results(d).some(r => r)) map.setView([view.lat, view.lon], view.zoom)
+      else if (b) map.fitBounds(b, { padding: [30, 30], maxZoom: 19 })
+      else if (home) map.setView([home.lat, home.lon], home.zoom)
     }
   }
 
@@ -150,8 +157,9 @@ export default function arena(el: HTMLElement) {
 
   const trackLine = (t: Track, i: number) => {
     const shared = tracks.find(o => o.id !== t.id && samePoint(o.finish, t.finish) && tracks.indexOf(o) < i)
-    const parts = [t.curve ? 'Kurve, dann Zielgerade' : 'Gerade', `Laufrichtung ${compass(t.bearing)} (${Math.round(t.bearing)}°)`]
-    if (shared) parts.push('gleiches Ziel wie ' + shared.name)
+    const parts = t.loop ? ['Ganze Runde, Start = Ziel', 'ohne Wind längs der Bahn']
+      : [t.curve ? 'Kurve, dann Zielgerade' : 'Gerade', `Laufrichtung ${compass(t.bearing)} (${Math.round(t.bearing)}°)`]
+    if (shared && !t.loop) parts.push('gleiches Ziel wie ' + shared.name)
     parts.push('von ' + t.creator)
     return `<div class="card trk"><span class="tdot" style="background:${trackColor(t, i)}"></span>
       <button class="grow" data-show="${t.id}"><b>${esc(t.name)}</b>${t.name.startsWith(fmtM(t.distance)) ? '' : ` <span class="muted">${fmtM(t.distance)}</span>`}<div class="muted">${esc(parts.join(' · '))}</div></button>
@@ -168,9 +176,28 @@ export default function arena(el: HTMLElement) {
     </div>`}
     <button class="${tracks.length ? 'pri ' : ''}full" id="new" style="margin-top:4px">+ Strecke anlegen</button>
     <p class="note">Alle in der Gruppe sehen diese Strecken und dürfen neue anlegen. Ändern dürfen, wer sie angelegt hat, und Gruppen-Admins.</p>
+    ${isGroupAdmin() ? `<div class="card">
+     <b>Kartenausschnitt</b>
+     <p class="muted" style="margin:4px 0 10px">${view ? 'Deine Gruppe hat einen eigenen Ausschnitt gespeichert.' : 'Verschiebe und zoome die Karte so, dass die Bahn gut im Bild ist, und speichere den Ausschnitt für alle in der Gruppe.'}</p>
+     <div class="row" style="gap:8px"><button class="full" id="vsave">Ausschnitt speichern</button>${view ? '<button class="ghost full" id="vreset">Zurücksetzen</button>' : ''}</div>
+     <p class="note" role="status" id="vmsg">${esc(viewMsg)}</p>
+    </div>` : ''}
     <p class="note" role="status" style="color:var(--bad)">${esc(msg)}</p>`
     const on = (id: string, f: () => void) => { const b = below.querySelector<HTMLElement>('#' + id); if (b) b.onclick = f }
     on('std', () => startDraft(stdDraft()))
+    on('vsave', () => void (async () => {
+      if (!map || !ar || !activeGroupId) return
+      const c = map.getCenter()
+      const v = { lat: Math.round(c.lat * 1e6) / 1e6, lon: Math.round(c.lng * 1e6) / 1e6, zoom: Math.round(map.getZoom()) }
+      try { await setArenaView(activeGroupId, ar.id, v); view = v; viewMsg = 'Ausschnitt gespeichert ✓' } catch (e) { viewMsg = errorText(e) }
+      renderList()
+    })())
+    on('vreset', () => void (async () => {
+      if (!ar || !activeGroupId) return
+      try { await resetArenaView(activeGroupId, ar.id); view = null; viewMsg = 'Zurückgesetzt' } catch (e) { viewMsg = errorText(e) }
+      renderList()
+      if (map && !tracks.length) map.setView([ar.lat, ar.lon], ar.zoom)
+    })())
     on('new', () => startDraft(newDraft()))
     below.querySelectorAll<HTMLElement>('[data-edit]').forEach(b => { b.onclick = () => { const t = tracks.find(x => x.id === b.dataset.edit); if (t) startDraft(editDraft(t)) } })
     below.querySelectorAll<HTMLElement>('[data-show]').forEach(b => { b.onclick = () => {
@@ -203,8 +230,9 @@ export default function arena(el: HTMLElement) {
     ${d.other ? `<div class="addrow" style="margin:-4px 0 12px"><div class="field"><input id="dist" inputmode="decimal" value="${d.dist > 0 ? String(d.dist).replace('.', ',') : ''}" placeholder="Distanz"><span class="unit">m</span></div></div>` : ''}
     <label class="muted" for="tname">Name</label>
     <input id="tname" class="plain" maxlength="40" value="${esc(d.name)}" style="margin:4px 0 10px">
-    <div class="card row"><div class="grow"><b>Mit Kurve</b><div class="muted">Wind zählt dann nur auf der Zielgeraden</div></div>${SWITCH(d.curve, 'curve', 'Mit Kurve')}</div>
-    ${others.length ? `<div class="card"><label class="muted" for="same">Ziel</label>
+    ${d.loop ? '' : `<div class="card row"><div class="grow"><b>Mit Kurve</b><div class="muted">Wind zählt dann nur auf der Zielgeraden</div></div>${SWITCH(d.curve, 'curve', 'Mit Kurve')}</div>`}
+    ${d.dist >= 300 && !d.curve ? `<div class="card row"><div class="grow"><b>Ganze Runde</b><div class="muted">Start = Ziel, z. B. 400 m. Ohne Wind längs der Bahn.</div></div>${SWITCH(d.loop, 'loop', 'Ganze Runde')}</div>` : ''}
+    ${others.length && !d.loop ? `<div class="card"><label class="muted" for="same">Ziel</label>
       <select id="same" class="shoe" style="margin-top:6px"><option value="">Eigenes Ziel setzen</option>${others.map(t => `<option value="${t.id}"${d.same === t.id ? ' selected' : ''}>Gleiches Ziel wie ${esc(t.name)}</option>`).join('')}</select></div>` : ''}` : `
     <p class="sub">Setze das gemeinsame Ziel und dann die drei Starts. Beim 200 m zusätzlich den Kurvenausgang, damit die Richtung der Zielgeraden stimmt.</p>`}
     ${renderSteps(d)}
@@ -219,6 +247,7 @@ export default function arena(el: HTMLElement) {
       if (b.dataset.d === 'other') { d.other = true; d.dist = 0 }
       else { d.other = false; d.dist = +b.dataset.d!; d.curve = d.dist === 200 }
       if (!d.curve) d.pts.curve = null
+      if (d.dist < 300) d.loop = false
       rename(); renderBelow(); drawMap()
       if (d.other) below.querySelector<HTMLInputElement>('#dist')?.focus()
     } })
@@ -226,11 +255,15 @@ export default function arena(el: HTMLElement) {
     if (di) di.oninput = () => {
       const v = parseFloat(di.value.replace(',', '.').replace(/[^0-9.]/g, ''))
       d.dist = isNaN(v) ? 0 : Math.round(v * 10) / 10
+      // Ab 300 m kann es eine Runde sein: Schalter ein- oder ausblenden, ohne das Feld zu verlieren
+      const showLoop = d.dist >= 300 && !d.curve
+      if (showLoop !== !!below.querySelector('#loop')) { if (!showLoop) d.loop = false; rename(); renderBelow(); drawMap(); const x = below.querySelector<HTMLInputElement>('#dist'); x?.focus(); x?.setSelectionRange(x.value.length, x.value.length); return }
       rename(); const n = below.querySelector<HTMLInputElement>('#tname'); if (n) n.value = d.name
       renderResult(); drawMap()
     }
     const ni = below.querySelector<HTMLInputElement>('#tname')
     if (ni) ni.oninput = () => { d.name = ni.value; d.nameTouched = true; renderResult() }
+    on('loop', () => { d.loop = !d.loop; if (d.loop) { d.same = ''; d.pts.finish = null; d.curve = false; d.pts.curve = null } d.sel = null; renderBelow(); drawMap() })
     on('curve', () => { d.curve = !d.curve; if (!d.curve) d.pts.curve = null; rename(); renderBelow(); drawMap() })
     const ss = below.querySelector<HTMLSelectElement>('#same')
     if (ss) ss.onchange = () => { d.same = ss.value; if (d.same) d.pts.finish = null; d.sel = null; renderBelow(); drawMap(true) }
@@ -257,6 +290,7 @@ export default function arena(el: HTMLElement) {
     const rs = results(d)
     const lines = rs.map(r => {
       if (!r) return ''
+      if (r.loop) return `<div class="chk ok"><b>${esc(r.name || fmtM(r.distance))}:</b> Ganze Runde, Start = Ziel. Ab 300 m gibt es keinen Wind längs der Bahn.</div>`
       const len = mapLength(r as TrackPoints), dev = deviation(r, r.distance), b = runBearing(r)
       const dir = `Laufrichtung ${r.curve ? 'der Zielgeraden ' : ''}${compass(b)} (${Math.round(b)}°)`
       return dev > 0.1
@@ -304,9 +338,11 @@ export default function arena(el: HTMLElement) {
     if (!ar) return
     setLastArena(ar.id)
     draft = null
+    viewMsg = ''
+    view = activeGroupId ? await arenaView(activeGroupId, ar.id) : null
     if (!map) {
       box.hidden = false
-      map = satelliteMap($('#map', el), ar)
+      map = satelliteMap($('#map', el), view ? { ...ar, ...view } : ar)
       layer.addTo(map)
       map.on('click', onMapClick)
     }

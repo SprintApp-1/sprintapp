@@ -3,8 +3,12 @@ import { bests, distances, groupData } from '../lib/stats'
 import { fmtM } from '../lib/forms'
 import { go } from '../lib/router'
 import { errorText, logout, profile } from '../lib/user'
+import { distOrder } from '../lib/modes'
 import { addShoe, allShoes, KINDS, kindName, updateShoe, SHOE_SVG, type Shoe, type ShoeKind } from '../lib/shoes'
-import { activeGroupId, colorFor, createGroup, joinGroup, leaveGroup, myGroups, renameGroup, setActiveGroup, type Group } from '../lib/groups'
+import { openProfile } from './profile'
+import { relayLegs } from '../lib/modes'
+import type { RelayRow } from '../lib/stats'
+import { activeGroupId, avatar, createGroup, joinGroup, leaveGroup, myGroups, renameGroup, setActiveGroup, type Group } from '../lib/groups'
 
 const nameStyle = 'font-family:var(--body);letter-spacing:0;text-transform:none;font-size:16px;font-weight:500'
 
@@ -16,6 +20,7 @@ export default function group(el: HTMLElement) {
   let bestBy = new Map<number, Map<string, number>>()
   let dists = [60, 100, 200]
   let slide = 1
+  let relays: RelayRow[] = []
   let shoes: Shoe[] = []
   let shoeMsg = ''
 
@@ -32,10 +37,12 @@ export default function group(el: HTMLElement) {
      const best = bestBy.get(dist) ?? new Map<string, number>()
      const order = [...g.members].sort((a, b) => (best.get(a.user_id) ?? 1e9) - (best.get(b.user_id) ?? 1e9))
      return `<section class="slide" aria-label="Bestzeiten ${fmtM(dist)}">
-      ${order.map(m => `<div class="row" style="margin:8px 0"><div class="av" style="background:${colorFor(m.user_id)}">${esc(m.name[0]?.toUpperCase() ?? '?')}</div><div class="grow">${esc(m.name)}${m.role === 'admin' ? ' <span class="muted">· Admin</span>' : ''}</div><span class="t${best.has(m.user_id) ? '' : ' muted'}">${best.has(m.user_id) ? num(best.get(m.user_id)!) : '–'}</span></div>`).join('')}
-      <p class="muted">Bestzeiten über ${fmtM(dist)}</p></section>`
-   }).join('')}</div>
-   <div class="dots" id="dots">${dists.map((dist, i) => `<button data-i="${i}" class="${i === slide ? 'on' : ''}" aria-label="Bestzeiten ${fmtM(dist)}">${fmtM(dist)}</button>`).join('')}</div>
+      ${order.map(m => `<button class="row member" data-p="${esc(m.user_id)}" aria-label="Profil von ${esc(m.name)}">${avatar(m)}<div class="grow">${esc(m.name)}${m.role === 'admin' ? ' <span class="muted">· Admin</span>' : ''}</div><span class="t${best.has(m.user_id) ? '' : ' muted'}">${best.has(m.user_id) ? num(best.get(m.user_id)!) : '–'}</span></button>`).join('')}
+      <p class="muted">Bestzeiten über ${fmtM(dist)} · Tippe auf eine Person für ihr Profil</p></section>`
+   }).join('')}${relays.length ? `<section class="slide" aria-label="Staffel">
+      ${relays.slice(0, 3).map((r, i) => { const legs = relayLegs(r.total, r.exchanges); return `<div style="margin:8px 0"><div class="row"><b>${i + 1}.</b><span class="grow"></span><span class="t">${num(r.total)}</span></div><div class="legs">${r.runners.map((u, j) => `<span>${esc(g.members.find(m => m.user_id === u)?.name ?? '?')}${legs ? `<b>${num(legs[j])}</b>` : ''}</span>`).join('')}</div></div>` }).join('')}
+      <p class="muted">Beste Staffeln 4 × 100 m</p></section>` : ''}</div>
+   <div class="dots" id="dots">${dists.map((dist, i) => `<button data-i="${i}" class="${i === slide ? 'on' : ''}" aria-label="Bestzeiten ${fmtM(dist)}">${fmtM(dist)}</button>`).join('')}${relays.length ? `<button data-i="${dists.length}" class="${slide === dists.length ? 'on' : ''}" aria-label="Staffel">Staffel</button>` : ''}</div>
   </div>
   <button class="pri full" data-go="session">Neue Session starten</button>
   <button class="ghost full" style="margin-top:6px" data-go="arena">Arenen und Strecken der Gruppe ›</button>` : `
@@ -100,6 +107,7 @@ export default function group(el: HTMLElement) {
       try { await updateShoe(s.id, { retired: !s.retired }); shoes = await allShoes() } catch (err) { shoeMsg = errorText(err) }
       render()
     } })
+    el.querySelectorAll<HTMLElement>('[data-p]').forEach(b => { b.onclick = () => openProfile(b.dataset.p!) })
     el.querySelectorAll<HTMLElement>('[data-group]').forEach(b => { b.onclick = () => { setActiveGroup(b.dataset.group!); render() } })
     const f = el.querySelector<HTMLFormElement>('#pf')
     if (f) {
@@ -126,8 +134,9 @@ export default function group(el: HTMLElement) {
       try {
         const d = await groupData(activeGroupId)
         const ds = distances(d.runs, d.sessions)
-        dists = [60, 100, 200, ...ds.filter(x => ![60, 100, 200].includes(x)).sort((a, b) => a - b)]
+        dists = [60, 100, 200, ...ds.filter(x => ![60, 100, 200].includes(x))].sort(distOrder)
         bestBy = new Map(dists.map(x => [x, new Map(bests(d.runs, d.sessions, x).map(b => [b.user_id, b.time]))]))
+        relays = d.relays.slice().sort((a, b) => a.total - b.total)
         render()
       } catch { /* Bestzeiten sind optional */ }
     }

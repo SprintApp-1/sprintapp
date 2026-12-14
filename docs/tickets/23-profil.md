@@ -24,4 +24,4 @@
 - Fremde Profile haben keine Knöpfe zum Bearbeiten, und über die Datenbank kann man fremde Profile nicht ändern.
 - Tests: SQL lokal mit Postgres, Ansicht im Headless-Browser mit gemockten Daten ohne Konsolenfehler.
 
-**SQL nötig:** ja, eine Migration. **Status:** offen.
+**SQL nötig:** ja, eine Migration. **Status:** erledigt (14.12.).

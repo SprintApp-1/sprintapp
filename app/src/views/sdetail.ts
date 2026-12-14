@@ -1,6 +1,8 @@
 import { $, esc, num } from '../lib/dom'
 import { myGroups, type Member } from '../lib/groups'
-import { addRun, deleteRun, deleteSession, openSessionId, sessionDetail, setConditions, updateRun, type EditRun } from '../lib/stats'
+import { addRun, deleteRelay, deleteRun, deleteSession, openSessionId, saveRelay, sessionDetail, sessionRelays, setConditions, updateRelay, updateRun, type EditRun, type RelayRow } from '../lib/stats'
+import { relayLegs } from '../lib/modes'
+import { sessionLabel } from '../lib/forms'
 import { errorText, profile } from '../lib/user'
 import { fmtM } from '../lib/forms'
 import { weatherAtTime, type Weather } from '../lib/weather'
@@ -26,17 +28,42 @@ export default function sdetail(el: HTMLElement) {
   let msg = ''
   let adjOn = false
   let wxEdit: { weather: Weather | null; ground: Ground | null } | null = null
+  let relays: RelayRow[] = []
+  let relayEdit: string | null = null   // id oder 'new'
 
   const load = () => Promise.all([myGroups(), sessionDetail(sid), allShoes().catch(() => [] as Shoe[])]).then(async ([gs, d, sh]) => {
     members = gs.find(g => g.id === d.session.group_id)?.members ?? []
     shoes = sh
     last = await lastShoes(members.map(m => m.user_id)).catch(() => new Map())
+    relays = d.session.kind === 'relay' ? await sessionRelays(sid) : []
     render(d.session, d.runs)
   }).catch(e => { el.innerHTML = `<button class="ghost" data-go="hist" style="padding:8px 0">‹ Sessions</button><h1>Session</h1><p style="color:var(--bad)">${esc(errorText(e))}</p>` })
 
   const nameOf = (u: string) => members.find(m => m.user_id === u)?.name ?? 'Unbekannt'
   const picker = (id: string, sel: string | null) =>
     `<div class="assign" id="${id}">${members.map(m => `<button type="button" data-u="${esc(m.user_id)}" class="${m.user_id === sel ? 'on' : ''}">${esc(m.name)}</button>`).join('')}</div>`
+
+  function relayHtml(owner: boolean) {
+    const me = profile?.id
+    const sel = (i: number, v: string | null) => `<select class="shoe" data-rr="${i}" aria-label="Läufer ${i + 1}"><option value="">Läufer ${i + 1}</option>${members.map(m => `<option value="${esc(m.user_id)}"${m.user_id === v ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`
+    const form = (r: RelayRow | null) => `<div class="card relay" data-rl="${r?.id ?? 'new'}">
+      <div class="row"><b>${r ? 'Staffel ändern' : 'Staffel nachtragen'}</b><div class="field" style="width:120px"><input data-rt inputmode="decimal" value="${r ? num(r.total) : ''}" placeholder="Gesamt"><span class="unit">s</span></div></div>
+      ${[0, 1, 2, 3].map(i => `<div class="leg">${sel(i, r?.runners[i] ?? null)}${i < 3 ? `<div class="field"><input data-rx="${i}" inputmode="decimal" value="${r?.exchanges ? num(r.exchanges[i]) : ''}" placeholder="Wechsel ${i + 1}"><span class="unit">s</span></div>` : '<span></span>'}<span></span></div>`).join('')}
+      <p class="muted" style="margin:4px 0 0">Wechsel = Zeit seit dem Schuss, optional.</p>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="pri" data-ract="save" style="flex:2">Speichern</button><button data-ract="cancel" style="flex:1">Abbrechen</button></div>
+      ${r ? '<button class="ghost full" data-ract="del" style="margin-top:6px;color:var(--bad)">Staffel löschen</button>' : ''}
+    </div>`
+    const card = (r: RelayRow, i: number) => {
+      const legs = relayLegs(r.total, r.exchanges)
+      const may = owner || r.recorded_by === me
+      return `<div class="card" data-rl="${r.id}">
+        <div class="row"><b>${i + 1}. Staffel</b>${r.edited_at ? ' <span class="muted">· bearbeitet</span>' : ''}<span class="grow"></span><span class="t">${num(r.total)}</span>${may ? '<button class="ghost" data-ract="edit" style="padding:6px 8px">Ändern</button>' : ''}</div>
+        ${r.runners.map((u, j) => `<div class="row" style="margin:4px 0"><span class="muted" style="width:22px">${j + 1}.</span><span class="grow">${esc(nameOf(u))}</span><span class="muted">${legs ? num(legs[j]) + ' s' : ''}</span></div>`).join('')}
+      </div>`
+    }
+    return `${relays.length ? relays.map((r, i) => relayEdit === r.id ? form(r) : card(r, i)).join('') : '<div class="card muted">Noch keine Staffel in dieser Session.</div>'}
+      ${relayEdit === 'new' ? form(null) : owner || relays.some(r => r.recorded_by === me) ? '<button class="full" id="radd" style="margin-bottom:10px">+ Staffel nachtragen</button>' : ''}`
+  }
 
   function render(s: Awaited<ReturnType<typeof sessionDetail>>['session'], runs: EditRun[]) {
     const me = profile?.id
@@ -49,12 +76,13 @@ export default function sdetail(el: HTMLElement) {
 
     el.innerHTML = `
   <button class="ghost" data-go="hist" style="padding:8px 0">‹ Sessions</button>
-  <h1>${fmtM(s.distance)}</h1>
+  <h1>${s.kind && s.kind !== 'sprint' ? sessionLabel(s) : fmtM(s.distance)}</h1>
   <p class="sub">${esc(date)}<br>${esc(s.tracks ? `${s.tracks.arenas?.name ?? s.place ?? ''} · Strecke „${s.tracks.name}“` : s.place ?? 'ohne Ort')}</p>
   ${condTiles(s)}
   ${wa != null && runs.length ? `<div class="card swrow"><div class="grow"><b>Windbereinigt anzeigen</b><div class="muted">Geschätzte Zeit bei Windstille, wird nicht gespeichert</div></div><button type="button" class="switch${adjOn ? ' on' : ''}" id="adjsw" role="switch" aria-checked="${adjOn}" aria-label="Windbereinigt anzeigen"><span></span></button></div>` : ''}
   <p class="note" id="dmsg" role="status">${esc(msg)}</p>
-  ${runs.length ? '' : '<div class="card muted">Keine Zeiten in dieser Session.</div>'}
+  ${s.kind === 'relay' ? relayHtml(owner) : ''}
+  ${s.kind === 'relay' && !runs.length ? '' : runs.length ? '' : '<div class="card muted">Keine Zeiten in dieser Session.</div>'}
   ${runs.map((r, i) => editing === r.id ? `
    <div class="card" data-r="${r.id}">
     <div class="row"><b>${i + 1}.</b><div class="field" style="position:relative;width:140px"><input id="etime" inputmode="decimal" value="${num(r.time)}" style="text-align:right;padding-right:30px"><span class="unit" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted)">s</span></div></div>
@@ -71,13 +99,14 @@ export default function sdetail(el: HTMLElement) {
   ${adjOn && wa != null ? `<p class="muted" style="margin-bottom:10px">Schätzung aus Zeit, Distanz und Wind längs der Bahn (${esc(windText(wa))}). So ungenau wie der Wind aus dem Wettermodell.</p>` : ''}
   ${wa != null && wa > 2 ? `<div class="chk warn" style="margin-bottom:10px">Rückenwind über +2,0 m/s: im Wettkampf wäre das nicht bestenlistenfähig.</div>` : ''}
   ${owner ? (wxEdit ? wxForm(wxEdit, s.lat != null && s.lon != null) : '<button class="full" id="wxbtn" style="margin-bottom:10px">Wetter oder Boden ändern</button>') : ''}
-  ${canAdd ? `<h2>Zeit nachtragen</h2>
+  ${canAdd && s.kind !== 'relay' ? `<h2>Zeit nachtragen</h2>
   <div class="card">
    <div class="addrow" style="margin-top:0"><div class="field"><input id="ntime" inputmode="decimal" placeholder="z. B. 7,85"><span class="unit">s</span></div><button class="pri" id="nadd">Nachtragen</button></div>
    ${picker('npick', null)}
    <div style="margin-top:10px" id="nshoebox">${shoeSelect('id="nshoe"', null, NONE, shoes)}</div>
   </div>
-  ${!runs.length && owner ? '<button class="ghost full" id="sdel" style="color:var(--bad)">Leere Session löschen</button>' : ''}` : '<p class="muted">Ändern darf, wer die Zeit gespeichert oder die Session angelegt hat, und Admins.</p>'}`
+  ` : s.kind === 'relay' ? '' : '<p class="muted">Ändern darf, wer die Zeit gespeichert oder die Session angelegt hat, und Admins.</p>'}
+  ${!runs.length && !relays.length && owner ? '<button class="ghost full" id="sdel" style="color:var(--bad)">Leere Session löschen</button>' : ''}`
 
     const setMsg = (t: string, bad = false) => { const m = $('#dmsg', el); m.textContent = t; m.style.color = bad ? 'var(--bad)' : '' }
     const run = async (f: () => Promise<void>, ok: string) => {
@@ -120,7 +149,33 @@ export default function sdetail(el: HTMLElement) {
         }
       }
     })
-    if (canAdd) {
+    // Staffeln (Ticket 21)
+    el.querySelectorAll<HTMLElement>('[data-rl]').forEach(card => {
+      const rid = card.dataset.rl!
+      card.onclick = e => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-ract]')
+        if (!b) return
+        const act = b.dataset.ract
+        if (act === 'edit') { relayEdit = rid; msg = ''; render(s, runs) }
+        else if (act === 'cancel') { relayEdit = null; render(s, runs) }
+        else if (act === 'save') {
+          const rs = [0, 1, 2, 3].map(i => card.querySelector<HTMLSelectElement>(`[data-rr="${i}"]`)!.value)
+          const tot = parseTime(card.querySelector<HTMLInputElement>('[data-rt]')!.value)
+          const exRaw = [0, 1, 2].map(i => card.querySelector<HTMLInputElement>(`[data-rx="${i}"]`)!.value.trim())
+          const ex = exRaw.every(x => x === '') ? null : exRaw.map(parseTime)
+          if (rs.some(x => !x) || new Set(rs).size !== 4) { setMsg('Bitte vier verschiedene Läufer wählen.', true); return }
+          if (tot === null) { setMsg('Bitte die Gesamtzeit eingeben.', true); return }
+          if (ex && (ex.some(x => x === null) || !relayLegs(tot, ex as number[]))) { setMsg('Die Wechsel müssen aufsteigen und unter der Gesamtzeit liegen, oder alle leer sein.', true); return }
+          const exs = ex as number[] | null
+          void run(async () => { if (rid === 'new') await saveRelay(sid!, rs, tot, exs); else await updateRelay(rid, rs, tot, exs); relayEdit = null }, rid === 'new' ? 'Staffel nachgetragen.' : 'Staffel geändert.')
+        } else if (act === 'del') {
+          if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Wirklich löschen?'; return }
+          void run(() => deleteRelay(rid), 'Staffel gelöscht.')
+        }
+      }
+    })
+
+    if (canAdd && s.kind !== 'relay') {
       $('#nadd', el).onclick = () => {
         const t = parseTime($<HTMLInputElement>('#ntime', el).value), u = pickOf('npick')
         if (t === null) { setMsg('Bitte eine Zeit in Sekunden eingeben.', true); return }
@@ -134,6 +189,8 @@ export default function sdetail(el: HTMLElement) {
       if (!sdel.dataset.sure) { sdel.dataset.sure = '1'; sdel.textContent = 'Wirklich löschen?'; return }
       try { await deleteSession(sid!); go('hist') } catch (e) { setMsg(errorText(e), true) }
     }
+    const radd = el.querySelector<HTMLElement>('#radd')
+    if (radd) radd.onclick = () => { relayEdit = 'new'; msg = ''; render(s, runs) }
     const et = el.querySelector<HTMLInputElement>('#etime')
     if (et) et.focus()
 

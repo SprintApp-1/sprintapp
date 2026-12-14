@@ -2,7 +2,7 @@ import { $ } from './dom'
 import { supabase } from './supabase'
 import { clearCache, isNetError, readCache, writeCache } from './cache'
 
-export type Profile = { id: string; name: string; is_admin: boolean }
+export type Profile = { id: string; name: string; is_admin: boolean; avatar?: string | null; created_at?: string }
 
 // Login-Key ist das Passwort. Die E-Mail wird nur intern aus dem Key abgeleitet, es geht nie Post raus.
 const EMAIL_DOMAIN = 'login.sprintapp.app'
@@ -37,6 +37,11 @@ const ERRORS: Record<string, string> = {
   ground_invalid: 'Diese Bodenangabe geht nicht.',
   weather_invalid: 'Diese Wetterangaben gehen nicht.',
   offline_invalid: 'Diese Offline-Session lässt sich nicht hochladen.',
+  view_invalid: 'Dieser Kartenausschnitt geht nicht.',
+  kind_invalid: 'Diese Art von Session geht hier nicht.',
+  relay_runners_invalid: 'Bitte vier verschiedene Läufer wählen.',
+  relay_splits_invalid: 'Die Wechsel müssen aufsteigen und vor der Gesamtzeit liegen.',
+  avatar_invalid: 'Dieses Bild geht nicht. Bitte ein anderes Foto wählen.',
   'Invalid login credentials': 'Dieser Key ist unbekannt.'
 }
 export function errorText(e: unknown) {
@@ -70,7 +75,9 @@ async function loadProfile() {
   const { data: u, error: ue } = await sb.auth.getUser()
   if (ue && isNetError(ue)) throw ue
   if (!u.user) { profile = null; return null }
-  const { data, error } = await sb.from('profiles').select('id,name,is_admin').eq('id', u.user.id).maybeSingle()
+  // Profilbild gibt es ab Migration 0010
+  let { data, error } = await sb.from('profiles').select('id,name,is_admin,avatar,created_at').eq('id', u.user.id).maybeSingle<Profile>()
+  if (error && !isNetError(error)) ({ data, error } = await sb.from('profiles').select('id,name,is_admin,created_at').eq('id', u.user.id).maybeSingle<Profile>())
   if (error) throw error
   profile = data
   if (data) writeCache('profile', data)
@@ -147,6 +154,40 @@ export async function listMembers() {
 
 export function showUser() {
   const who = $('#who')
-  who.textContent = profile?.name || 'nicht angemeldet'
+  who.innerHTML = profile?.avatar && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(profile.avatar) ? `<img src="${profile.avatar}" alt="">` : ''
+  who.append(profile?.name || 'nicht angemeldet')
   who.classList.toggle('on', !!profile)
+  who.setAttribute('role', profile ? 'button' : '')
+  who.title = profile ? 'Mein Profil' : ''
+}
+
+// ---------- Profil (Ticket 23) ----------
+export async function setMyName(name: string) {
+  const { error } = await need().rpc('set_my_name', { new_name: name })
+  if (error) throw error
+  if (profile) { profile = { ...profile, name: name.trim() }; writeCache('profile', profile) }
+  showUser()
+}
+export async function setMyAvatar(img: string | null) {
+  const { error } = await need().rpc('set_my_avatar', { img })
+  if (error) throw error
+  if (profile) { profile = { ...profile, avatar: img }; writeCache('profile', profile) }
+  showUser()
+}
+
+/** Foto quadratisch zuschneiden (Mitte) und auf 256 x 256 JPEG verkleinern, unter 58 000 Zeichen */
+export async function avatarFromFile(file: File): Promise<string> {
+  const bmp = await createImageBitmap(file)
+  const side = Math.min(bmp.width, bmp.height)
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const g = c.getContext('2d')!
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 256, 256)
+  bmp.close()
+  for (const q of [0.85, 0.75, 0.6, 0.45, 0.3]) {
+    const url = c.toDataURL('image/jpeg', q)
+    if (url.length <= 58000) return url
+  }
+  throw new Error('avatar_invalid')
 }

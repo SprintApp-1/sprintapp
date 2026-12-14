@@ -16,6 +16,7 @@ import hist from './views/hist'
 import sdetail from './views/sdetail'
 import admin from './views/admin'
 import arena from './views/arena'
+import profileView, { openProfile } from './views/profile'
 
 route('login', login, null)
 route('group', group, 'group')
@@ -28,6 +29,7 @@ route('hist', hist, 'hist')
 route('sdetail', sdetail, 'hist')
 route('admin', admin, 'group')
 route('arena', arena, 'session')
+route('profile', profileView, 'group')
 
 // Ohne Konto nur der Login, mit Konto kein Login. Admin-Bereich nur fuer Admins.
 setGuard(name => {
@@ -36,6 +38,9 @@ setGuard(name => {
   if (name === 'admin' && !profile.is_admin) return 'group'
   return name
 })
+
+// Ticket 23: eigener Name oben rechts oeffnet das eigene Profil
+$('#who').onclick = () => { if (profile) openProfile(profile.id) }
 
 const banner = $('#banner')
 banner.hidden = !!supabase

@@ -10,6 +10,7 @@ import { allArenas, groupTracks, type Arena, type Track } from '../lib/tracks'
 import { bySession, onQueue, pending, type Batch } from '../lib/offline'
 import { condShort, groundChips, pickGround } from '../lib/condui'
 import type { Ground } from '../lib/wind'
+import { KIND_NAMES, START_DISTS, type Kind } from '../lib/modes'
 
 export default function hist(el: HTMLElement) {
   el.innerHTML = '<h1>Sessions</h1><p class="muted">Lädt …</p>'
@@ -19,11 +20,12 @@ export default function hist(el: HTMLElement) {
   let stop = () => {}
   let alive = true
   Promise.all([myGroups(), groupData(gid), pending(profile?.id), groupTracks(gid).catch(() => [] as Track[]), allArenas().catch(() => [] as Arena[])])
-  .then(([gs, { sessions, runs }, queued, tracks, arenas]) => {
+  .then(([gs, { sessions, runs, relays }, queued, tracks, arenas]) => {
     const names = new Map(gs.find(g => g.id === gid)?.members.map(m => [m.user_id, m.name]))
     const waiting = bySession((queued as Batch[]).filter(b => b.group_id === gid))
     const arenaName = new Map(arenas.map(a => [a.id, a.name]))
-    const withRuns = sessions.map(s => ({ s, rs: runs.filter(r => r.session_id === s.id) })).filter(x => x.rs.length || (isManual(x.s) && x.s.created_by === profile?.id))
+    const withRuns = sessions.map(s => ({ s, rs: runs.filter(r => r.session_id === s.id), rl: relays.filter(r => r.session_id === s.id) }))
+      .filter(x => x.rs.length || x.rl.length || (isManual(x.s) && x.s.created_by === profile?.id))
     const pad = (n: number) => String(n).padStart(2, '0')
     const d0 = new Date()
     const today = `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-${pad(d0.getDate())}`
@@ -41,10 +43,11 @@ export default function hist(el: HTMLElement) {
   <button class="full" id="pastbtn" style="margin-bottom:10px">+ Alte Session nachtragen</button>
   <form class="card" id="pastform" hidden>
    <label class="muted" for="pdate">Datum und Uhrzeit</label>
+   <div class="seg" id="pkind" style="margin:0 0 10px">${KIND_NAMES.map(([k, n]) => `<button type="button" data-k="${k}" class="${k === 'sprint' ? 'on' : ''}">${n}</button>`).join('')}</div>
    <div style="display:flex;gap:8px;margin:6px 0 10px"><input type="date" id="pdate" max="${today}" value="${today}" style="flex:2;letter-spacing:0;text-transform:none"><input type="time" id="ptime" value="17:00" style="flex:1;letter-spacing:0"></div>
-   ${tracks.length ? `<label class="muted" for="ptrack">Strecke</label>
-   <select class="shoe" id="ptrack" style="margin:6px 0 10px"><option value="">Ohne Strecke (Distanz wählen)</option>${tracks.map(t => `<option value="${esc(t.id)}">${esc((arenaName.get(t.arena_id) ?? '') + ' · ' + t.name)}</option>`).join('')}</select>` : ''}
-   <div id="pdistbox"><div class="muted">Distanz</div>
+   ${tracks.length ? `<div id="ptrackbox"><label class="muted" for="ptrack">Strecke</label>
+   <select class="shoe" id="ptrack" style="margin:6px 0 10px"><option value="">Ohne Strecke (Distanz wählen)</option>${tracks.map(t => `<option value="${esc(t.id)}">${esc((arenaName.get(t.arena_id) ?? '') + ' · ' + t.name)}</option>`).join('')}</select></div>` : ''}
+   <div id="pdistbox"><div class="muted" id="pdistlbl">Distanz</div>
    <div class="seg" id="pdist" style="margin:6px 0 10px">${forms.map(n => `<button type="button" data-d="${n}" class="${n === curForm ? 'on' : ''}">${fmtM(n)}</button>`).join('')}</div>
    <label class="muted" for="pplace">Ort (optional)</label>
    <input id="pplace" maxlength="80" placeholder="z. B. Sportplatz" style="margin:6px 0 10px;letter-spacing:0;text-transform:none"></div>
@@ -55,13 +58,21 @@ export default function hist(el: HTMLElement) {
    <p class="note" id="pmsg" role="status" style="color:var(--bad)"></p>
   </form>
   ${withRuns.length ? '' : '<div class="card muted">Noch keine Session mit gespeicherten Zeiten.</div>'}
-  <div id="slist">${withRuns.map(({ s, rs }) => {
+  <div id="slist">${withRuns.map(({ s, rs, rl }) => {
+    if (s.kind === 'relay') {
+      const date = new Date(s.created_at).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
+      const best = rl.length ? rl.reduce((a, r) => r.total < a.total ? r : a) : null
+      return `<div class="card" data-s="${s.id}" role="button" tabindex="0" style="cursor:pointer"><div class="row"><b>${esc(date)}${isManual(s) ? ' <span class="muted">· nachgetragen</span>' : ''}</b><span class="chip">Staffel</span></div>
+      <div class="muted">${esc(s.place ?? 'ohne Ort')} · Staffel 4 × 100 m · ${rl.length} ${rl.length === 1 ? 'Lauf' : 'Läufe'}</div>
+      ${best ? `<div class="row" style="margin-top:8px"><span class="muted">${esc(best.runners.map(u => names.get(u) ?? '?').join(' · '))}</span><span class="t" style="color:var(--go)">${num(best.total)}</span></div>` : '<div class="muted" style="margin-top:8px;color:var(--go)">Noch keine Staffel eingetragen</div>'}
+      <div class="muted" style="margin-top:6px;text-align:right">Ansehen und bearbeiten ›</div></div>`
+    }
     const best = rs.length ? rs.reduce((a, r) => r.time < a.time ? r : a) : null
     const date = new Date(s.created_at).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
     const known = s.weather || s.ground || s.wind_along != null
-    const where = s.tracks ? `${s.tracks.arenas?.name ?? s.place ?? ''} · ${s.tracks.name}` : `${s.place ?? 'ohne Ort'} · ${fmtM(s.distance)}`
+    const where = s.tracks ? `${s.tracks.arenas?.name ?? s.place ?? ''} · ${s.tracks.name}${s.kind === 'start' ? ' · Start üben' : ''}` : `${s.place ?? 'ohne Ort'} · ${fmtM(s.distance)}`
     return `<div class="card" data-s="${s.id}" role="button" tabindex="0" style="cursor:pointer"><div class="row"><b>${esc(date)}${isManual(s) ? ' <span class="muted">· nachgetragen</span>' : ''}</b><span class="chip">${esc(isManual(s) && !known ? new Date(s.created_at).getFullYear() : condShort(s))}</span></div>
-      <div class="muted">${esc(where)} · ${rs.length} Sprints</div>
+      <div class="muted">${esc(where)} · ${rs.length} ${rs.length === 1 ? "Sprint" : "Sprints"}</div>
       ${best ? `<div class="row" style="margin-top:8px"><span class="muted">Bestzeit</span><span class="t" style="color:var(--go)">${num(best.time)} ${esc(names.get(best.user_id) ?? '')}</span></div>` : '<div class="muted" style="margin-top:8px;color:var(--go)">Noch keine Zeiten eingetragen</div>'}
       <div class="muted" style="margin-top:6px;text-align:right">Zeiten ansehen und bearbeiten ›</div></div>`
   }).join('')}</div>`
@@ -78,6 +89,27 @@ export default function hist(el: HTMLElement) {
     let dist = forms.includes(curForm) ? curForm : forms[0]
     let track: Track | null = null
     let ground: Ground | null = null
+    let kind: Kind = 'sprint'
+    const distChips = () => {
+      const list = kind === 'start' ? START_DISTS : forms
+      if (!list.includes(dist)) dist = kind === 'start' ? 30 : forms.includes(curForm) ? curForm : forms[0]
+      $('#pdist', el).innerHTML = list.map(n => `<button type="button" data-d="${n}" class="${n === dist ? 'on' : ''}">${fmtM(n)}</button>`).join('')
+      $('#pdistlbl', el).textContent = kind === 'start' ? 'Distanz (Start üben)' : 'Distanz'
+    }
+    $('#pkind', el).onclick = e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-k]')
+      if (!b) return
+      kind = b.dataset.k as Kind
+      el.querySelectorAll<HTMLElement>('#pkind button').forEach(x => x.classList.toggle('on', x === b))
+      // Strecke nur fuer normale Sprints, Staffel immer 4 x 100 m
+      const tb = el.querySelector<HTMLElement>('#ptrackbox')
+      if (tb) tb.hidden = kind !== 'sprint'
+      if (kind !== 'sprint') { track = null; if (tsel) tsel.value = '' }
+      $('#pdist', el).hidden = kind === 'relay'
+      $('#pdistlbl', el).hidden = kind === 'relay'
+      $('#pdistbox', el).hidden = !!track
+      distChips()
+    }
     const tsel = el.querySelector<HTMLSelectElement>('#ptrack')
     if (tsel) tsel.onchange = () => { track = tracks.find(t => t.id === tsel.value) ?? null; $('#pdistbox', el).hidden = !!track }
     $('#pground', el).onclick = e => {
@@ -101,7 +133,7 @@ export default function hist(el: HTMLElement) {
       btn.disabled = true; msg.textContent = ''
       try {
         const place = track ? arenaName.get(track.arena_id) ?? '' : $<HTMLInputElement>('#pplace', el).value
-        const sid = await addPastSession(gid, track?.distance ?? dist, at, place, track?.id ?? null)
+        const sid = await addPastSession(gid, kind === 'relay' ? 400 : track?.distance ?? dist, at, place, track?.id ?? null, kind)
         // Wetter aus dem Archiv fuer Ort, Datum und Uhrzeit (Ticket 14), Boden von Hand
         if (track || ground) {
           msg.textContent = track ? 'Wetter wird aus dem Archiv geholt …' : ''

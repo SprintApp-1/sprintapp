@@ -60,4 +60,6 @@
 - Offline (Allein) gespeicherte Start-Übungen kommen mit dem richtigen Modus an
 - Tests: Unit-Tests für Teilzeiten und Wind ab 300 m, SQL lokal mit Postgres, Headless-Browser mit gemockten Daten ohne Konsolenfehler
 
-**SQL nötig:** ja, eine Migration. **Status:** offen.
+**SQL nötig:** ja, eine Migration. **Status:** erledigt (14.12.).
+
+**Entschieden bei der Umsetzung (Empfehlungen aus den offenen Fragen):** 1. Getippt wird bei der Stabübergabe. 2. Erst nur Tippen auf dem Wechselgerät. 3. Staffel-Teilzeiten zählen nicht in die Einzel-Bestzeiten. 4. Start üben 10 bis 60 m, je Distanz eigene Bestzeit. 5. Start-Übungen zählen bei „Sprints pro Tag“ mit. 6. Nur 4 × 100 m mit vier Personen. Die vier Läufer wählt man am Zielgerät (nach dem Lauf), die Gesamtzeit steht in der Tabelle `relays`. Staffel geht nicht offline.

@@ -1,6 +1,7 @@
 import { $, $$, esc, num } from '../lib/dom'
 import { activeGroupId, myGroups, type Group } from '../lib/groups'
-import { bests, byWeather, distances, filterSessions, groupData, perDay, type CondFilter, type RunRow, type SessionRow } from '../lib/stats'
+import { bests, byWeather, distances, filterSessions, groupData, perDay, type CondFilter, type RelayRow, type RunRow, type SessionRow } from '../lib/stats'
+import { relayLegs } from '../lib/modes'
 import { stillAirTime, type WindFilter } from '../lib/wind'
 import { errorText } from '../lib/user'
 import { fmtM } from '../lib/forms'
@@ -12,10 +13,10 @@ export default function stats(el: HTMLElement) {
   if (!gid) { el.innerHTML = '<h1>Statistik</h1><p class="sub">Tritt zuerst einer Gruppe bei.</p>'; return }
 
   let shoes: Shoe[] = []
-  Promise.all([myGroups(), groupData(gid), allShoes().catch(() => [] as Shoe[])]).then(([gs, d, sh]) => { shoes = sh; render(gs.find(g => g.id === gid), d.runs, d.sessions) })
+  Promise.all([myGroups(), groupData(gid), allShoes().catch(() => [] as Shoe[])]).then(([gs, d, sh]) => { shoes = sh; render(gs.find(g => g.id === gid), d.runs, d.sessions, d.relays) })
     .catch(e => { el.innerHTML = `<h1>Statistik</h1><p style="color:var(--bad)">${esc(errorText(e))}</p>` })
 
-  function render(g: Group | undefined, runs: RunRow[], sessions: SessionRow[]) {
+  function render(g: Group | undefined, runs: RunRow[], sessions: SessionRow[], relays: RelayRow[]) {
     const names = new Map(g?.members.map(m => [m.user_id, m.name]))
     const ds = distances(runs, sessions)
     const days = perDay(runs), maxDay = Math.max(1, ...days.map(x => x.n))
@@ -38,6 +39,12 @@ export default function stats(el: HTMLElement) {
    ${days.map(x => `<div style="height:${Math.max(2, x.n / maxDay * 100)}%" title="${x.n} Sprints"><span>${esc(x.label)}</span></div>`).join('')}
   </div></div>
   <div id="cond"></div>
+  ${relays.length ? `<h2>Staffel 4 × 100 m</h2>${relays.slice().sort((a, b) => a.total - b.total).slice(0, 5).map((r, i) => {
+    const legs = relayLegs(r.total, r.exchanges)
+    const day = new Date(sessions.find(s => s.id === r.session_id)?.created_at ?? r.created_at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })
+    return `<div class="card"><div class="row"><b>${i + 1}.</b><span class="muted grow" style="margin-left:8px">${esc(day)}</span><span class="t" style="${i ? '' : 'color:var(--go)'}">${num(r.total)}</span></div>
+      <div class="legs">${r.runners.map((u, j) => `<span>${esc(names.get(u) ?? '?')}${legs ? `<b>${num(legs[j])}</b>` : ''}</span>`).join('')}</div></div>`
+  }).join('')}<p class="muted">Staffelzeiten zählen nicht in die Einzel-Bestzeiten.</p>` : ''}
   ${runs.length ? `<details class="all" id="all"><summary>Alle Zeiten · ${runs.length}</summary>
    <div class="filt" id="f-sort" aria-label="Sortierung"><button data-v="date" class="on">Neueste zuerst</button><button data-v="fast">Schnellste zuerst</button><button data-v="slow">Langsamste zuerst</button></div>
    <div class="filt" id="f-dist" aria-label="Lauflänge"><button data-v="0" class="on">Alle</button>${ds.slice().sort((a, b) => a - b).map(x => `<button data-v="${x}">${fmtM(x)}</button>`).join('')}</div>
