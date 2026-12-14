@@ -12,6 +12,8 @@ export type OfflineSession = {
   oid: string; user: string; group_id: string; distance: number; at: string
   track_id: string | null; place: string; lat: number | null; lon: number | null
   weather: Weather | null; ground: Ground | null
+  /** Art der Session (Ticket 21); Staffeln gibt es offline nicht */
+  kind?: 'sprint' | 'start'
 }
 export type Batch = OfflineSession & { bid: string; saved: number; items: OfflineItem[]; error?: string }
 
@@ -82,7 +84,8 @@ export function flush(user: string | undefined): Promise<number> {
       }
       const { error } = await supabase!.rpc('upload_offline_session', {
         oid: b.oid, bid: b.bid, gid: b.group_id, dist: b.distance, at: b.at, tid: b.track_id,
-        place_name: b.place, la: b.lat, lo: b.lon, w, gr: b.ground, items: b.items
+        place_name: b.place, la: b.lat, lo: b.lon, w, gr: b.ground, items: b.items,
+        ...(b.kind && b.kind !== 'sprint' ? { k: b.kind } : {})
       })
       if (error) {
         if (isNetError(error)) break

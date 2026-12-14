@@ -13,6 +13,8 @@ export type Msg =
   | { k: 'cmd'; w: 'marks' | 'set' | 'abort' }
   | { k: 'shot'; t: number }
   | { k: 'finish'; times: number[] }
+  /** Staffel (Ticket 21): alle bisherigen Stabwechsel in Startuhr, wird bei jedem Tippen ganz geschickt */
+  | { k: 'xchg'; t: number[] }
 
 export type LinkState = { peer: boolean; synced: boolean; err: number | null }
 

@@ -3,7 +3,7 @@ import type { Frame } from './camera'
 // Nimmt einen Lauf auf: jedes Bild als kleines JPEG mit exaktem Zeitstempel (fuer den Zeitstrahl)
 // und parallel ein normales Video (zum optionalen Speichern aufs Handy).
 
-export type Shot = { t: number; url: string }
+export type Shot = { t: number; url: string; w: number; h: number }
 const MAX_FRAMES = 2400 // ca. 40 s bei 60 Bildern/s
 
 export class Recorder {
@@ -31,10 +31,11 @@ export class Recorder {
   push(f: Frame) {
     if (this.stopped || this.frames.length + this.pending.length >= MAX_FRAMES) { f.img.close(); return }
     const c = (this.canvas ??= new OffscreenCanvas(f.img.width, f.img.height))
+    const w = f.img.width, h = f.img.height
     c.getContext('2d')!.drawImage(f.img, 0, 0)
     f.img.close()
     const p = c.convertToBlob({ type: 'image/jpeg', quality: 0.75 })
-      .then(b => { this.frames.push({ t: f.t, url: URL.createObjectURL(b) }) })
+      .then(b => { this.frames.push({ t: f.t, url: URL.createObjectURL(b), w, h }) })
       .catch(() => {})
     this.pending.push(p)
   }

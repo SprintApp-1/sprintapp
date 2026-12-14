@@ -1,11 +1,13 @@
 import { $, $$, load, save, num } from '../lib/dom'
-import { actx, gunshot, say } from '../lib/audio'
+import { actx, command, gunshot, preloadSounds, releaseAudio, unlockAudio } from '../lib/audio'
+import { bindSoundCard, soundCard } from '../lib/soundui'
 import { fmtM } from '../lib/forms'
 import { current, fmtCode, saveCurrent } from '../lib/current'
 import { Link, type LinkState } from '../lib/link'
 import { now } from '../lib/clock'
 import { go } from '../lib/router'
 import { supabase } from '../lib/supabase'
+import { sessionLabel } from '../lib/forms'
 
 const PREFS = 'sprintapp.start'
 const F_MAX = 10
@@ -17,8 +19,13 @@ export default function start(el: HTMLElement) {
   if (!cur || cur.role !== 'start') { go('session'); return }
   el.innerHTML = `
   <div class="row"><h1>Startgerät</h1><span class="chip" id="linkchip"></span></div>
-  <p class="sub">${fmtM(cur.distance)} · Sync-Code <b style="color:var(--go);letter-spacing:.1em">${fmtCode(cur.code)}</b></p>
+  <p class="sub">${cur.kind && cur.kind !== 'sprint' ? sessionLabel(cur) : fmtM(cur.distance)} · Sync-Code <b style="color:var(--go);letter-spacing:.1em">${fmtCode(cur.code)}</b></p>
   <div class="stage" id="stage"></div>
+  <div id="xbox" hidden>
+   <button class="pri full" id="xtap" style="font-size:26px;padding:34px 18px;background:var(--finish)">Wechsel 1</button>
+   <div class="row" style="gap:8px;margin-top:8px"><button class="ghost full" id="xundo">Letzten Wechsel löschen</button></div>
+   <p class="muted" id="xinfo" style="margin-top:6px"></p>
+  </div>
   <button class="pri full" id="fire" style="font-size:18px;padding:18px">Kommando starten</button>
   <p class="note" id="linknote">Bitte verbinde ein Zielgerät</p>
   <div class="card" style="margin-top:10px">
@@ -35,7 +42,10 @@ export default function start(el: HTMLElement) {
     <div class="hint" style="margin-top:22px">Zufällige Pause zwischen Set und Schuss</div>
    </div>
   </div>
+  ${soundCard()}
   <button class="ghost full" id="end" style="margin-top:8px">Session beenden</button>`
+  void preloadSounds()
+  const unbindSound = bindSoundCard(el)
 
   const inp = (id: string) => $<HTMLInputElement>('#' + id, el)
   const sv = (id: string) => +inp(id).value
@@ -159,6 +169,8 @@ export default function start(el: HTMLElement) {
       return
     }
     running = true
+    unlockAudio()
+    xbox.hidden = true
     fire.textContent = 'Abbrechen'; fire.classList.remove('pri')
     const ctx = actx()
     const tM = fieldVal('t-marks') * 1000, tS = fieldVal('t-set') * 1000
@@ -167,8 +179,8 @@ export default function start(el: HTMLElement) {
     const pause = (min + Math.random() * (max - min)) * 1000
     word('Bereit', 'var(--muted)', 'Ansage läuft')
     seq = [
-      window.setTimeout(() => { word('On your marks', 'var(--text)', 'Läufer in den Startblock'); say('On your marks', 440); link.send({ k: 'cmd', w: 'marks' }) }, tM),
-      window.setTimeout(() => { word('Set', 'var(--go)', 'Pause ' + secs(pause / 1000)); say('Set', 660); link.send({ k: 'cmd', w: 'set' }) }, tM + tS),
+      window.setTimeout(() => { word('On your marks', 'var(--text)', 'Läufer in den Startblock'); command('marks'); link.send({ k: 'cmd', w: 'marks' }) }, tM),
+      window.setTimeout(() => { word('Set', 'var(--go)', 'Pause ' + secs(pause / 1000)); command('set'); link.send({ k: 'cmd', w: 'set' }) }, tM + tS),
       window.setTimeout(() => {
         gunshot()
         // Startzeit = wann der Knall aus dem Lautsprecher kommt
@@ -176,10 +188,38 @@ export default function start(el: HTMLElement) {
         link.send({ k: 'shot', t: now() + lat })
         word('Peng!', 'var(--bad)', 'Startzeit an Zielgerät gesendet')
         done()
+        if (cur.kind === 'relay') relayStart(now() + lat)
       }, tM + tS + pause),
       window.setTimeout(() => word('Bereit', 'var(--muted)', 'Nächster Lauf möglich'), tM + tS + pause + 3200)
     ]
   }
+
+  // Staffel (Ticket 21): nach dem Schuss ist dieses Handy das Wechselgeraet. Bei jedem Stabwechsel tippen.
+  let shotAt = 0
+  let xs: number[] = []
+  const xbox = $('#xbox', el), xtap = $<HTMLButtonElement>('#xtap', el)
+  const renderX = () => {
+    xtap.textContent = xs.length < 3 ? `Wechsel ${xs.length + 1}` : 'Alle Wechsel getippt'
+    xtap.disabled = xs.length >= 3
+    $<HTMLButtonElement>('#xundo', el).disabled = !xs.length
+    $('#xinfo', el).textContent = xs.length ? xs.map((t, i) => `Wechsel ${i + 1}: ${num((t - shotAt) / 1000)} s`).join(' · ') : 'Tippe genau, wenn der Stab übergeben wird.'
+  }
+  const relayStart = (t: number) => {
+    shotAt = t; xs = []
+    xbox.hidden = false
+    renderX()
+    clearTimeout(seq[seq.length - 1])   // „Bereit“ nicht ueber die Wechsel schreiben
+    word('Staffel läuft', 'var(--finish)', 'Bei jedem Stabwechsel tippen')
+  }
+  xtap.onclick = () => {
+    if (xs.length >= 3) return
+    xs.push(now())
+    navigator.vibrate?.(40)
+    link.send({ k: 'xchg', t: xs })
+    renderX()
+    if (xs.length === 3) word('Letzter Läufer', 'var(--finish)', 'Zeit misst das Zielgerät')
+  }
+  $('#xundo', el).onclick = () => { xs.pop(); link.send({ k: 'xchg', t: xs }); renderX() }
 
   $('#end', el).onclick = async () => {
     seq.forEach(clearTimeout)
@@ -188,7 +228,7 @@ export default function start(el: HTMLElement) {
     go('session')
   }
 
-  return () => { seq.forEach(clearTimeout); link.close() }
+  return () => { seq.forEach(clearTimeout); link.close(); unbindSound(); releaseAudio() }
 }
 
 function stepper(id: string, label: string, def: string, hint: string) {
