@@ -8,13 +8,13 @@ import { addShoe, allShoes, KINDS, kindName, updateShoe, SHOE_SVG, type Shoe, ty
 import { openProfile } from './profile'
 import { relayLegs } from '../lib/modes'
 import type { RelayRow } from '../lib/stats'
-import { activeGroupId, avatar, createGroup, joinGroup, leaveGroup, myGroups, renameGroup, setActiveGroup, type Group } from '../lib/groups'
+import { activeGroupId, addGuest, avatar, createGroup, joinGroup, leaveGroup, myGroups, renameGroup, setActiveGroup, type Group } from '../lib/groups'
 
 const nameStyle = 'font-family:var(--body);letter-spacing:0;text-transform:none;font-size:16px;font-weight:500'
 
 export default function group(el: HTMLElement) {
   let groups: Group[] = []
-  let panel: 'none' | 'new' | 'join' | 'rename' = 'none'
+  let panel: 'none' | 'new' | 'join' | 'rename' | 'guest' = 'none'
   let msg = ''
   // Bestzeiten je Distanz, zum Wischen: 60, 100, 200 m und weitere gelaufene Distanzen
   let bestBy = new Map<number, Map<string, number>>()
@@ -29,7 +29,7 @@ export default function group(el: HTMLElement) {
     const me = g?.members.find(m => m.user_id === profile?.id)
     el.innerHTML = (g ? `
   <div class="row"><h1>${esc(g.name)}</h1>${me?.role === 'admin' ? '<button class="ghost" id="rename" style="padding:8px">Umbenennen</button>' : ''}</div>
-  <p class="sub">${g.members.length} ${g.members.length === 1 ? 'Mitglied' : 'Mitglieder'} · Gruppen-Code <b style="color:var(--go);user-select:all">${esc(g.join_code)}</b></p>
+  <p class="sub">${(() => { const n = g.members.length, k = g.members.filter(m => m.guest).length; return `${n} ${n === 1 ? 'Mitglied' : 'Mitglieder'}${k ? `, ${k} ohne Account` : ''}` })()} · Gruppen-Code <b style="color:var(--go);user-select:all">${esc(g.join_code)}</b></p>
   ${panel === 'rename' ? form('Neuer Name', g.name, 'Speichern') : ''}
   <div class="card" style="padding:14px 0">
    <h2 style="margin:0 14px">Mitglieder</h2>
@@ -37,13 +37,14 @@ export default function group(el: HTMLElement) {
      const best = bestBy.get(dist) ?? new Map<string, number>()
      const order = [...g.members].sort((a, b) => (best.get(a.user_id) ?? 1e9) - (best.get(b.user_id) ?? 1e9))
      return `<section class="slide" aria-label="Bestzeiten ${fmtM(dist)}">
-      ${order.map(m => `<button class="row member" data-p="${esc(m.user_id)}" aria-label="Profil von ${esc(m.name)}">${avatar(m)}<div class="grow">${esc(m.name)}${m.role === 'admin' ? ' <span class="muted">· Admin</span>' : ''}</div><span class="t${best.has(m.user_id) ? '' : ' muted'}">${best.has(m.user_id) ? num(best.get(m.user_id)!) : '–'}</span></button>`).join('')}
+      ${order.map(m => `<button class="row member" data-p="${esc(m.user_id)}" aria-label="Profil von ${esc(m.name)}">${avatar(m)}<div class="grow">${esc(m.name)}${m.role === 'admin' ? ' <span class="muted">· Admin</span>' : ''}${m.guest ? ' <span class="muted">· ohne Account</span>' : ''}</div><span class="t${best.has(m.user_id) ? '' : ' muted'}">${best.has(m.user_id) ? num(best.get(m.user_id)!) : '–'}</span></button>`).join('')}
       <p class="muted">Bestzeiten über ${fmtM(dist)} · Tippe auf eine Person für ihr Profil</p></section>`
    }).join('')}${relays.length ? `<section class="slide" aria-label="Staffel">
       ${relays.slice(0, 3).map((r, i) => { const legs = relayLegs(r.total, r.exchanges); return `<div style="margin:8px 0"><div class="row"><b>${i + 1}.</b><span class="grow"></span><span class="t">${num(r.total)}</span></div><div class="legs">${r.runners.map((u, j) => `<span>${esc(g.members.find(m => m.user_id === u)?.name ?? '?')}${legs ? `<b>${num(legs[j])}</b>` : ''}</span>`).join('')}</div></div>` }).join('')}
       <p class="muted">Beste Staffeln 4 × 100 m</p></section>` : ''}</div>
    <div class="dots" id="dots">${dists.map((dist, i) => `<button data-i="${i}" class="${i === slide ? 'on' : ''}" aria-label="Bestzeiten ${fmtM(dist)}">${fmtM(dist)}</button>`).join('')}${relays.length ? `<button data-i="${dists.length}" class="${slide === dists.length ? 'on' : ''}" aria-label="Staffel">Staffel</button>` : ''}</div>
   </div>
+  ${panel === 'guest' ? form('Name der Person ohne Account', '', 'Hinzufügen', '', 'Ihre Zeiten pflegt ihr in der Gruppe. Später kann sie mit ihrem Personen-Code (im Profil) einen eigenen Account bekommen und alles übernehmen.', msg) : me?.role === 'admin' ? '<button class="ghost full" id="p-guest" style="margin:-4px 0 10px">+ Person ohne Account</button>' : ''}
   <button class="pri full" data-go="session">Neue Session starten</button>
   <button class="ghost full" style="margin-top:6px" data-go="arena">Arenen und Strecken der Gruppe ›</button>` : `
   <h1>Hallo ${esc(profile?.name ?? '')}!</h1>
@@ -63,13 +64,14 @@ export default function group(el: HTMLElement) {
   ${groups.map(x => `<button class="card row full" data-group="${x.id}" style="text-align:left;font-weight:500;padding:14px"><span>${esc(x.name)}</span><span class="chip${x.id === activeGroupId ? ' on' : ''}">${x.id === activeGroupId ? 'aktiv' : x.members.length + ' Mitglieder'}</span></button>`).join('')}
   ${panel === 'new' ? form('Name der Gruppe', '', 'Gruppe anlegen') : panel === 'join' ? form('Gruppen-Code', '', 'Beitreten', 'GRP-XXXX-XXXX') : `
   <div class="row" style="gap:8px"><button class="full" id="p-new">+ Neue Gruppe</button><button class="full" id="p-join">Beitreten</button></div>`}
-  <p class="note" id="msg" role="status" style="color:var(--bad)">${esc(msg)}</p>
+  <p class="note" id="msg" role="status" style="color:var(--bad)">${panel === 'guest' ? '' : esc(msg)}</p>
   ${g ? '<button class="ghost full" style="margin-top:10px" id="leave">Gruppe verlassen</button>' : ''}
   <button class="ghost full" style="margin-top:4px" id="logout">Abmelden</button>`
 
     const on = (id: string, f: () => void) => { const b = el.querySelector<HTMLElement>('#' + id); if (b) b.onclick = f }
     on('p-new', () => { panel = 'new'; msg = ''; render() })
     on('p-join', () => { panel = 'join'; msg = ''; render() })
+    on('p-guest', () => { panel = 'guest'; msg = ''; render() })
     on('rename', () => { panel = panel === 'rename' ? 'none' : 'rename'; msg = ''; render() })
     on('cancel', () => { panel = 'none'; msg = ''; render() })
     on('logout', async () => { await logout(); go('login') })
@@ -116,7 +118,7 @@ export default function group(el: HTMLElement) {
       f.onsubmit = e => {
         e.preventDefault()
         const v = input.value
-        void run(() => panel === 'new' ? createGroup(v) : panel === 'join' ? joinGroup(v) : renameGroup(g!.id, v))
+        void run(() => panel === 'new' ? createGroup(v) : panel === 'join' ? joinGroup(v) : panel === 'guest' ? addGuest(g!.id, v) : renameGroup(g!.id, v))
       }
     }
   }
@@ -146,10 +148,11 @@ export default function group(el: HTMLElement) {
   void refresh()
 }
 
-function form(label: string, value: string, submit: string, placeholder = '') {
+function form(label: string, value: string, submit: string, placeholder = '', hint = '', err = '') {
   return `<form class="card" id="pf">
    <label class="muted" for="pf-in">${label}</label>
-   <input id="pf-in" value="${esc(value)}" placeholder="${placeholder}" autocomplete="off" required style="${placeholder ? '' : nameStyle}">
+   <input id="pf-in" value="${esc(value)}" placeholder="${placeholder}" autocomplete="off" required${hint ? ' maxlength="24"' : ''} style="${placeholder ? '' : nameStyle}">
+   ${hint ? `<p class="note" style="margin:8px 0 0">${hint}</p>` : ''}${err ? `<p class="note" role="status" style="color:var(--bad);margin:6px 0 0">${esc(err)}</p>` : ''}
    <div class="row" style="gap:8px;margin-top:10px"><button type="button" class="ghost full" id="cancel">Abbrechen</button><button class="pri full" type="submit">${submit}</button></div>
   </form>`
 }
