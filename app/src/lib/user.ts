@@ -11,7 +11,7 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export let profile: Profile | null = null
 
 const ERRORS: Record<string, string> = {
-  invite_invalid: 'Dieser Einladungs-Key ist ungültig oder schon benutzt.',
+  invite_invalid: 'Dieser Key oder Personen-Code ist ungültig oder schon benutzt.',
   name_invalid: 'Der Name muss 2 bis 24 Zeichen lang sein.',
   name_taken: 'Diesen Namen gibt es schon.',
   already_registered: 'Dieses Konto ist schon registriert.',
@@ -42,6 +42,11 @@ const ERRORS: Record<string, string> = {
   relay_runners_invalid: 'Bitte vier verschiedene Läufer wählen.',
   relay_splits_invalid: 'Die Wechsel müssen aufsteigen und vor der Gesamtzeit liegen.',
   avatar_invalid: 'Dieses Bild geht nicht. Bitte ein anderes Foto wählen.',
+  guest_invalid: 'Diese Person ohne Account gibt es nicht mehr.',
+  guest_in_relay: 'Die Person läuft in einer gespeicherten Staffel mit. Bitte die Staffel zuerst ändern.',
+  guest_code_invalid: 'Diesen Personen-Code gibt es nicht oder er wurde schon benutzt.',
+  claim_conflict: 'Du und die Person seid in derselben Staffel. Bitte die Staffel zuerst ändern.',
+  too_many_guests: 'Deine Gruppe hat schon 100 Personen ohne Account.',
   'Invalid login credentials': 'Dieser Key ist unbekannt.'
 }
 export function errorText(e: unknown) {
@@ -147,7 +152,9 @@ export async function listInvites() {
 }
 
 export async function listMembers() {
-  const { data, error } = await need().from('profiles').select('id,name,is_admin').order('name')
+  // Personen ohne Account (Ticket 25) gehoeren nicht in die Nutzerliste
+  let { data, error } = await need().from('profiles').select('id,name,is_admin').is('guest_of', null).order('name')
+  if (error) ({ data, error } = await need().from('profiles').select('id,name,is_admin').order('name'))
   if (error) throw error
   return data as Profile[]
 }

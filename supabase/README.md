@@ -21,3 +21,4 @@ Die SQL-Dateien in `migrations/` werden der Reihe nach im Supabase-Dashboard unt
 | `0008_tracks.sql` | Arenen (vorinstalliert: NLG Tartanbahn) und Strecken pro Gruppe mit Start, Kurvenausgang, Ziel und Laufrichtung |
 | `0009_session_conditions_offline.sql` | Session mit Strecke, Wind längs der Bahn (rechnet der Server aus Wetter und Laufrichtung) und Boden; Offline-Sessions in einem Schritt hochladen, ohne doppelte Zeiten |
 | `0010_arena_view_modes_profile.sql` | Ticket 20: NLG-Arena auf die Bahn, eigener Kartenausschnitt pro Gruppe (nur Gruppen-Admins). Ticket 21: Art der Session (Sprint, Start üben, Staffel), Runden-Strecken, kein Wind ab 300 m, Staffeln mit Teilzeiten. Ticket 23: Profilbild, Name ändern |
+| `0011_guests.sql` | Ticket 25: Personen ohne Account in der Gruppe, Personen-Code zum Registrieren oder Übernehmen der Daten |

@@ -2,7 +2,8 @@ import { load, save } from './dom'
 import { supabase } from './supabase'
 import { cached } from './cache'
 
-export type Member = { user_id: string; role: 'admin' | 'member'; joined_at: string; name: string; avatar?: string | null }
+/** guest = Person ohne Account (Ticket 25), created_by = wer sie angelegt hat */
+export type Member = { user_id: string; role: 'admin' | 'member'; joined_at: string; name: string; avatar?: string | null; guest?: boolean; created_by?: string | null }
 export type Group = { id: string; name: string; join_code: string; members: Member[] }
 
 const ACTIVE = 'sprintapp.group'
@@ -18,7 +19,7 @@ function sb() {
   return supabase
 }
 
-type Row = { id: string; name: string; join_code: string; group_members: { user_id: string; role: 'admin' | 'member'; joined_at: string; profiles: { name: string; avatar?: string | null } | null }[] }
+type Row = { id: string; name: string; join_code: string; group_members: { user_id: string; role: 'admin' | 'member'; joined_at: string; profiles: { name: string; avatar?: string | null; guest_of?: string | null; created_by?: string | null } | null }[] }
 
 /** Alle eigenen Gruppen mit Mitgliedern. Waehlt eine aktive Gruppe, falls noch keine gilt. */
 export async function myGroups(): Promise<Group[]> {
@@ -28,9 +29,10 @@ export async function myGroups(): Promise<Group[]> {
 }
 
 async function loadGroups(): Promise<Group[]> {
-  // Profilbilder gibt es ab Migration 0010
+  // Profilbilder gibt es ab Migration 0010, Personen ohne Account ab 0011
   const q = (p: string) => sb().from('groups').select(`id,name,join_code,group_members(user_id,role,joined_at,profiles(${p}))`).order('created_at')
-  let { data, error } = await q('name,avatar')
+  let { data, error } = await q('name,avatar,guest_of,created_by')
+  if (error) ({ data, error } = await q('name,avatar'))
   if (error) ({ data, error } = await q('name'))
   if (error) throw error
   const groups = (data as unknown as Row[]).map(g => ({
@@ -38,7 +40,7 @@ async function loadGroups(): Promise<Group[]> {
     name: g.name,
     join_code: g.join_code,
     members: g.group_members
-      .map(m => ({ user_id: m.user_id, role: m.role, joined_at: m.joined_at, name: m.profiles?.name ?? '?', avatar: m.profiles?.avatar ?? null }))
+      .map(m => ({ user_id: m.user_id, role: m.role, joined_at: m.joined_at, name: m.profiles?.name ?? '?', avatar: m.profiles?.avatar ?? null, guest: !!m.profiles?.guest_of, created_by: m.profiles?.created_by ?? null }))
       .sort((a, b) => a.name.localeCompare(b.name, 'de'))
   }))
   return groups
@@ -65,6 +67,31 @@ export async function leaveGroup(id: string) {
 export async function renameGroup(id: string, name: string) {
   const { error } = await sb().rpc('rename_group', { gid: id, group_name: name })
   if (error) throw error
+}
+
+// ---------- Personen ohne Account (Ticket 25) ----------
+export async function addGuest(gid: string, name: string) {
+  const { error } = await sb().rpc('add_guest', { gid, guest_name: name })
+  if (error) throw error
+}
+export async function renameGuest(pid: string, name: string) {
+  const { error } = await sb().rpc('rename_guest', { pid, new_name: name })
+  if (error) throw error
+}
+export async function deleteGuest(pid: string) {
+  const { error } = await sb().rpc('delete_guest', { pid })
+  if (error) throw error
+}
+export async function guestCode(pid: string) {
+  const { data, error } = await sb().rpc('guest_code', { pid })
+  if (error) throw error
+  return data as string
+}
+/** Eigener Account uebernimmt eine Person ohne Account; die Gruppe wird aktiv */
+export async function claimGuest(code: string) {
+  const { data, error } = await sb().rpc('claim_guest', { code })
+  if (error) throw error
+  setActiveGroup(data as string)
 }
 
 /** Feste Farbe pro Person, aus der Nutzer-ID abgeleitet */

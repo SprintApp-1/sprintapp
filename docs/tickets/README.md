@@ -30,5 +30,6 @@ Reihenfolge = Abhängigkeiten. Jedes Ticket ist einzeln testbar.
 | 21 | [Nebenmodi: Start üben, lange Strecken, Staffel](21-nebenmodi.md) | erledigt |
 | 22 | [Lauter Start, hörbare Kommandos, drehbare Ziellinie](22-ton-ziellinie.md) | erledigt |
 | 23 | [Profil: Name, Profilbild, eigene Bestzeiten](23-profil.md) | erledigt |
+| 25 | [Personen ohne Account in der Gruppe](25-personen-ohne-account.md) | umgesetzt, wartet auf Merge |
 
 Zielerkennung: erst Tippen + Video, automatische Erkennung wird in 06 vorbereitet und direkt nach der fertigen App umgesetzt (Ticket 09).

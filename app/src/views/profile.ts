@@ -1,5 +1,5 @@
 import { $, esc, num } from '../lib/dom'
-import { avatar, myGroups, type Group, type Member } from '../lib/groups'
+import { avatar, claimGuest, deleteGuest, guestCode, myGroups, renameGuest, type Group, type Member } from '../lib/groups'
 import { groupData, type RelayRow, type RunRow, type SessionRow } from '../lib/stats'
 import { fmtM } from '../lib/forms'
 import { distOrder, relayLegs } from '../lib/modes'
@@ -25,6 +25,10 @@ export default function profileView(el: HTMLElement) {
   let shoes: Shoe[] = []
   let editName = false
   let msg = ''
+  // Ticket 25: Personen ohne Account
+  let code = ''
+  let claim = false
+  let sureDelete = false
   let alive = true
 
   const person = (): Member & { since?: string } => {
@@ -51,6 +55,9 @@ export default function profileView(el: HTMLElement) {
     const day = (t: string) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })
     const admins = groups.filter(g => g.members.some(m => m.user_id === uid && m.role === 'admin')).map(g => g.name)
     const since = groups.flatMap(g => g.members.filter(m => m.user_id === uid).map(m => m.joined_at)).sort()[0] ?? p.joined_at
+    const g = p.guest ? groups.find(x => x.members.some(m => m.user_id === uid)) : undefined
+    // Nur Gruppen-Admins legen an, benennen um und loeschen (Louis, 16.12.)
+    const canEdit = !!g && g.members.some(m => m.user_id === profile?.id && m.role === 'admin')
     const recent = runs.slice().sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 10)
 
     el.innerHTML = `
@@ -59,16 +66,27 @@ export default function profileView(el: HTMLElement) {
    <div class="pav">${avatar(p, 96)}</div>
    <div class="grow">
     <h1 style="margin:0">${esc(p.name)}</h1>
-    <p class="sub" style="margin:2px 0 0">${admins.length ? `Admin · ${esc(admins.join(', '))}<br>` : ''}${since ? 'dabei seit ' + esc(new Date(since).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })) : ''}</p>
+    <p class="sub" style="margin:2px 0 0">${p.guest ? `Ohne Account · Daten pflegt ${g ? esc(g.name) : 'die Gruppe'}<br>` : ''}${admins.length ? `Admin · ${esc(admins.join(', '))}<br>` : ''}${since ? 'dabei seit ' + esc(new Date(since).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })) : ''}</p>
    </div>
   </div>
+  ${p.guest ? `<div class="card" id="pedit">
+   ${editName ? nameForm(p.name) : `<div class="row" style="gap:8px;flex-wrap:wrap">${canEdit ? '<button class="full" id="nedit" style="flex:1 1 120px">Umbenennen</button>' : ''}
+     <button class="full" id="gcode" style="flex:1 1 120px">Code für eigenen Account</button>
+     ${canEdit ? `<button class="ghost full" id="gdel" style="flex:1 1 120px${sureDelete ? ';color:var(--bad)' : ''}">${sureDelete ? `Wirklich löschen${runs.length ? ` (mit ${runs.length} ${runs.length === 1 ? 'Zeit' : 'Zeiten'})` : ''}?` : 'Person löschen'}</button>` : ''}</div>`}
+   ${code ? `<div style="text-align:center;margin-top:12px"><div class="t" style="font-size:24px;letter-spacing:.06em;color:var(--go);user-select:all">${esc(code)}</div>
+     <p class="note" style="margin:6px 0">${esc(p.name)} gibt diesen Code beim Registrieren statt eines Einladungs-Keys ein. Wer schon einen Account hat, gibt ihn im eigenen Profil unter „Daten übernehmen“ ein. Danach gehören alle Zeiten dem Account. Der Code geht nur einmal.</p>
+     <button class="ghost" id="gcopy" style="padding:8px">Code kopieren</button></div>` : ''}
+   <p class="note" role="status" id="pmsg">${esc(msg)}</p>
+  </div>` : ''}
   ${mine ? `<div class="card" id="pedit">
-   ${editName ? `<form id="nameform"><label class="muted" for="pname">Name</label>
-     <input id="pname" maxlength="24" value="${esc(p.name)}" autocomplete="off" style="font-family:var(--body);letter-spacing:0;text-transform:none;font-size:16px;margin:6px 0 10px">
-     <div class="row" style="gap:8px"><button type="button" class="ghost full" id="ncancel">Abbrechen</button><button class="pri full" type="submit">Speichern</button></div></form>`
+   ${editName ? nameForm(p.name) : claim ? `<form id="claimform"><label class="muted" for="pcode">Personen-Code</label>
+     <input id="pcode" placeholder="PER-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required style="margin:6px 0 4px">
+     <p class="note" style="margin:0 0 10px">Hat die Gruppe für dich schon Zeiten als Person ohne Account gepflegt? Mit ihrem Code übernimmst du alle diese Zeiten auf deinen Account.</p>
+     <div class="row" style="gap:8px"><button type="button" class="ghost full" id="ccancel">Abbrechen</button><button class="pri full" type="submit">Übernehmen</button></div></form>`
      : `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="full" id="nedit" style="flex:1 1 120px">Name ändern</button>
        <label class="btn full" style="flex:1 1 120px;text-align:center" for="pfile">${p.avatar ? 'Bild ändern' : 'Bild wählen'}</label>
-       ${p.avatar ? '<button class="ghost full" id="pdel" style="flex:1 1 120px">Bild entfernen</button>' : ''}</div>
+       ${p.avatar ? '<button class="ghost full" id="pdel" style="flex:1 1 120px">Bild entfernen</button>' : ''}
+       <button class="ghost full" id="pclaim" style="flex:1 1 120px">Daten übernehmen</button></div>
        <input type="file" id="pfile" accept="image/*" hidden>`}
    <p class="note" role="status" id="pmsg">${esc(msg)}</p>
   </div>` : ''}
@@ -85,10 +103,38 @@ export default function profileView(el: HTMLElement) {
   ${recent.length ? `<div class="card tbl"><table><tr><th>Datum</th><th>Länge</th><th class="n">Zeit</th></tr>${recent.map(r => `<tr><td>${esc(day(r.created_at))}${r.shoe_kind ? '<br>' + shoeBadge({ kind: r.shoe_kind, id: r.shoe_id ?? null }, shoes) : ''}</td><td>${fmtM(sess.get(r.session_id)?.distance ?? 0)}</td><td class="n"><b>${num(r.time)}</b></td></tr>`).join('')}</table></div>` : '<div class="card muted">Noch keine Zeiten.</div>'}
   <p class="muted">Gezählt werden alle Gruppen, in denen du mit ${mine ? 'anderen' : esc(p.name)} bist.</p>`
 
-    if (!mine) return
     const on = (id: string, f: () => void) => { const b = el.querySelector<HTMLElement>('#' + id); if (b) b.onclick = f }
+    if (!mine && !p.guest) return
     on('nedit', () => { editName = true; msg = ''; render(); el.querySelector<HTMLInputElement>('#pname')?.select() })
     on('ncancel', () => { editName = false; render() })
+    if (p.guest) {
+      on('gcode', () => void act(async () => { code = await guestCode(uid) }, ''))
+      on('gcopy', async () => {
+        try { await navigator.clipboard.writeText(code); msg = 'Code kopiert.' } catch { msg = 'Bitte von Hand abschreiben.' }
+        render()
+      })
+      on('gdel', () => {
+        if (!sureDelete) { sureDelete = true; render(); return }
+        void (async () => {
+          try { await deleteGuest(uid); go('group') } catch (e) { msg = errorText(e); sureDelete = false; render() }
+        })()
+      })
+      const nf = el.querySelector<HTMLFormElement>('#nameform')
+      if (nf) nf.onsubmit = e => {
+        e.preventDefault()
+        const v = $<HTMLInputElement>('#pname', el).value
+        void act(async () => { await renameGuest(uid, v); editName = false }, 'Name geändert.')
+      }
+      return
+    }
+    on('pclaim', () => { claim = true; msg = ''; render(); el.querySelector<HTMLInputElement>('#pcode')?.focus() })
+    on('ccancel', () => { claim = false; render() })
+    const cf = el.querySelector<HTMLFormElement>('#claimform')
+    if (cf) cf.onsubmit = e => {
+      e.preventDefault()
+      const v = $<HTMLInputElement>('#pcode', el).value
+      void act(async () => { await claimGuest(v); claim = false; await loadData() }, 'Übernommen. Die Zeiten gehören jetzt dir.')
+    }
     on('pdel', () => void act(() => setMyAvatar(null), 'Bild entfernt.'))
     const f = el.querySelector<HTMLFormElement>('#nameform')
     if (f) f.onsubmit = e => {
@@ -112,21 +158,32 @@ export default function profileView(el: HTMLElement) {
     if (alive) render()
   }
 
+  const loadData = async () => {
+    groups = await myGroups()
+    shoes = await allShoes().catch(() => [])
+    // Alle Gruppen, die man mit der Person teilt
+    const shared = groups.filter(g => g.members.some(m => m.user_id === uid))
+    const all = await Promise.all(shared.map(g => groupData(g.id).catch(() => null)))
+    const seen = new Set<string>()
+    data = { sessions: [], runs: [], relays: [] }
+    for (const d of all) {
+      if (!d) continue
+      for (const s of d.sessions) if (!seen.has(s.id)) { seen.add(s.id); data.sessions.push(s) }
+      data.runs.push(...d.runs); data.relays.push(...d.relays)
+    }
+  }
+
   void (async () => {
     try {
-      groups = await myGroups()
-      shoes = await allShoes().catch(() => [])
-      // Alle Gruppen, die man mit der Person teilt
-      const shared = groups.filter(g => g.members.some(m => m.user_id === uid))
-      const all = await Promise.all(shared.map(g => groupData(g.id).catch(() => null)))
-      const seen = new Set<string>()
-      for (const d of all) {
-        if (!d) continue
-        for (const s of d.sessions) if (!seen.has(s.id)) { seen.add(s.id); data.sessions.push(s) }
-        data.runs.push(...d.runs); data.relays.push(...d.relays)
-      }
+      await loadData()
       if (alive) render()
     } catch (e) { if (alive) el.innerHTML = `<h1>Profil</h1><p style="color:var(--bad)">${esc(errorText(e))}</p>` }
   })()
   return () => { alive = false }
+}
+
+function nameForm(name: string) {
+  return `<form id="nameform"><label class="muted" for="pname">Name</label>
+     <input id="pname" maxlength="24" value="${esc(name)}" autocomplete="off" style="font-family:var(--body);letter-spacing:0;text-transform:none;font-size:16px;margin:6px 0 10px">
+     <div class="row" style="gap:8px"><button type="button" class="ghost full" id="ncancel">Abbrechen</button><button class="pri full" type="submit">Speichern</button></div></form>`
 }
