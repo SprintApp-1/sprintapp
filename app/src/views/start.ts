@@ -66,7 +66,7 @@ export default function start(el: HTMLElement) {
       : `Sync-Code <b style="color:var(--go);letter-spacing:.1em">${fmtCode(cur.code)}</b>`
     $<HTMLButtonElement>('#fire', el).disabled = !v && !running
     $('#linknote', el).hidden = v
-    $('#linknote', el).textContent = s.peer ? 'Zielgerät verbunden, Uhren werden abgeglichen' : 'Gib am Zielgerät den Sync-Code ein'
+    $('#linknote', el).textContent = s.down ? 'Keine Verbindung zum Server, neuer Versuch läuft …' : s.peer ? 'Zielgerät verbunden, Uhren werden abgeglichen' : 'Gib am Zielgerät den Sync-Code ein'
   }
   let link: Link
   try { link = new Link('start', cur.id, showLink) } catch (e) { $('#linknote', el).textContent = String(e instanceof Error ? e.message : e); return }
@@ -221,9 +221,10 @@ export default function start(el: HTMLElement) {
   }
   $('#xundo', el).onclick = () => { xs.pop(); link.send({ k: 'xchg', t: xs }); renderX() }
 
-  $('#end', el).onclick = async () => {
+  $('#end', el).onclick = () => {
     seq.forEach(clearTimeout)
-    if (supabase) await supabase.rpc('close_session', { sid: cur.id })
+    // Nicht warten: bei schlechtem Netz haengt die Antwort, alte Sessions schliesst der Server sonst selbst
+    if (supabase) supabase.rpc('close_session', { sid: cur.id }).then(() => {}, () => {})
     saveCurrent(null)
     go('session')
   }

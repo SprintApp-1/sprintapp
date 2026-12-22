@@ -1,22 +1,16 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { estimate, now, sample, type Sample } from './clock'
+import { parseMsg, type Msg } from './msg'
 
 // Verbindung zwischen Start- und Zielgeraet einer Session ueber Supabase Realtime (Broadcast + Presence).
 // Zur Entwicklung ohne Server: ?local in der Adresse nutzt einen BroadcastChannel zwischen Browser-Tabs.
 
 export type Role = 'start' | 'goal'
-export type Msg =
-  | { k: 'ping'; id: number; t0: number }
-  | { k: 'pong'; id: number; t0: number; t1: number }
-  | { k: 'synced'; err: number }
-  | { k: 'cmd'; w: 'marks' | 'set' | 'abort' }
-  | { k: 'shot'; t: number }
-  | { k: 'finish'; times: number[] }
-  /** Staffel (Ticket 21): alle bisherigen Stabwechsel in Startuhr, wird bei jedem Tippen ganz geschickt */
-  | { k: 'xchg'; t: number[] }
+export type { Msg }
 
-export type LinkState = { peer: boolean; synced: boolean; err: number | null }
+/** down: der Server laesst dieses Geraet gerade nicht in den Kanal (kein Netz oder keine Rechte), der Client versucht es weiter */
+export type LinkState = { peer: boolean; synced: boolean; err: number | null; down?: boolean }
 
 interface Transport {
   send(m: Msg): void
@@ -41,11 +35,12 @@ export class Link {
     private onState: (s: LinkState) => void,
     private onMsg: (m: Msg) => void = () => {}
   ) {
-    const recv = (m: Msg) => this.receive(m)
+    const recv = (x: unknown) => { const m = parseMsg(x); if (m) this.receive(m) }
     const peer = (present: boolean) => this.peerChanged(present)
+    const down = (d: boolean) => { if (d !== !!this.state.down) this.set({ down: d }) }
     this.t = new URLSearchParams(location.search).has('local')
       ? localTransport(sessionId, role, recv, peer)
-      : realtimeTransport(sessionId, role, recv, peer)
+      : realtimeTransport(sessionId, role, recv, peer, down)
   }
 
   send(m: Msg) { this.t.send(m) }
@@ -110,14 +105,18 @@ export class Link {
   }
 }
 
-function realtimeTransport(id: string, role: Role, recv: (m: Msg) => void, peer: (p: boolean) => void): Transport {
+function realtimeTransport(id: string, role: Role, recv: (m: unknown) => void, peer: (p: boolean) => void, down: (d: boolean) => void): Transport {
   if (!supabase) throw new Error('Keine Verbindung zum Server eingerichtet.')
   const sb = supabase
   const other = role === 'start' ? 'goal' : 'start'
-  const ch: RealtimeChannel = sb.channel('sprint-' + id, { config: { broadcast: { self: false, ack: false }, presence: { key: role } } })
-  ch.on('broadcast', { event: 'm' }, ({ payload }) => recv(payload as Msg))
+  // Privater Kanal: nur Mitglieder der Gruppe dieser Session (Regeln in Migration 0012)
+  const ch: RealtimeChannel = sb.channel('sprint-' + id, { config: { private: true, broadcast: { self: false, ack: false }, presence: { key: role } } })
+  ch.on('broadcast', { event: 'm' }, ({ payload }) => recv(payload))
   ch.on('presence', { event: 'sync' }, () => peer(other in ch.presenceState()))
-  ch.subscribe(status => { if (status === 'SUBSCRIBED') void ch.track({ role, at: Date.now() }) })
+  ch.subscribe(status => {
+    if (status === 'SUBSCRIBED') { down(false); void ch.track({ role, at: Date.now() }) }
+    else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') down(true)
+  })
   return {
     send: m => { void ch.send({ type: 'broadcast', event: 'm', payload: m }) },
     close: () => { void sb.removeChannel(ch) }
@@ -125,13 +124,13 @@ function realtimeTransport(id: string, role: Role, recv: (m: Msg) => void, peer:
 }
 
 // Fuer Tests: Tabs im selben Browser, optional mit kuenstlicher Verzoegerung (?local=80 → bis 80 ms)
-function localTransport(id: string, role: Role, recv: (m: Msg) => void, peer: (p: boolean) => void): Transport {
+function localTransport(id: string, role: Role, recv: (m: unknown) => void, peer: (p: boolean) => void): Transport {
   const bc = new BroadcastChannel('sprint-' + id)
   const jitter = Number(new URLSearchParams(location.search).get('local')) || 0
   const delay = (f: () => void) => jitter ? setTimeout(f, 10 + Math.random() * jitter) : f()
   let last = 0
   bc.onmessage = e => delay(() => {
-    const d = e.data as { hello?: Role; bye?: Role; m?: Msg }
+    const d = e.data as { hello?: Role; bye?: Role; m?: unknown }
     if (d.hello && d.hello !== role) { last = Date.now(); peer(true) }
     if (d.bye && d.bye !== role) peer(false)
     if (d.m) recv(d.m)

@@ -7,7 +7,7 @@ const PREFIX = 'sprintapp.cache.'
 export function isNetError(e: unknown) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
   const m = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : String(e)
-  return /fetch|network|load failed|timed? ?out|offline/i.test(m)
+  return /fetch|network|load failed|abort|timed? ?out|offline/i.test(m)
 }
 
 /** Vom Server laden und merken; ohne Netz die letzte Antwort nehmen */

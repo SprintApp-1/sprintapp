@@ -4,7 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   plugins: [
     VitePWA({
-      registerType: 'autoUpdate',
+      // Ticket 26: main.ts entscheidet, wann eine neue Version geladen wird (nie waehrend einer Session)
+      registerType: 'prompt',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Sprintapp',
