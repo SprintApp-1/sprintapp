@@ -11,7 +11,7 @@ export default function loginView(el: HTMLElement) {
    <div class="card">
     <label class="muted" for="key" id="keylabel"></label>
     <input id="key" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-    <div id="regname" hidden style="margin-top:10px"><label class="muted" for="name">Dein Name</label><input id="name" maxlength="24" autocomplete="nickname" style="font-family:var(--body);letter-spacing:0;text-transform:none;font-size:16px;font-weight:500"></div>
+    <div id="regname" hidden style="margin-top:10px"><label class="muted" for="name">Dein Name <span id="nameopt" hidden>(optional, sonst der Name aus der Gruppe)</span></label><input id="name" maxlength="24" autocomplete="nickname" style="font-family:var(--body);letter-spacing:0;text-transform:none;font-size:16px;font-weight:500"></div>
    </div>
    <button class="pri full" id="go-login" type="submit"></button>
   </form>
@@ -25,15 +25,22 @@ export default function loginView(el: HTMLElement) {
     $('#m-in', el).classList.toggle('on', !r)
     $('#m-reg', el).classList.toggle('on', r)
     $('#regname', el).hidden = !r
-    name.required = r
     $('#lead', el).textContent = r
-      ? 'Mit dem Einladungs-Key von Louis legst du dein Konto an.'
+      ? 'Mit dem Einladungs-Key von Louis legst du dein Konto an. Hat deine Gruppe dich schon ohne Account eingetragen, nimm den Personen-Code, dann gehören dir alle deine Zeiten.'
       : 'Melde dich mit deinem persönlichen Key an.'
-    $('#keylabel', el).textContent = r ? 'Einladungs-Key' : 'Dein Key'
-    key.placeholder = r ? 'INV-XXXX-XXXX' : 'SPR-XXXXX-XXXXX-XXXXX'
+    $('#keylabel', el).textContent = r ? 'Einladungs-Key oder Personen-Code' : 'Dein Key'
+    key.placeholder = r ? 'INV-XXXX-XXXX oder PER-XXXX-XXXX' : 'SPR-XXXXX-XXXXX-XXXXX'
+    guestCode()
     btn.textContent = r ? 'Mit Key registrieren' : 'Einloggen'
     msg('')
   }
+  // Ticket 25: mit Personen-Code ist der Name optional
+  const guestCode = () => {
+    const g = reg && /^\s*p\s*e\s*r/i.test(key.value)
+    name.required = reg && !g
+    $('#nameopt', el).hidden = !g
+  }
+  key.oninput = guestCode
   $('#m-in', el).onclick = () => mode(false)
   $('#m-reg', el).onclick = () => mode(true)
   mode(false)
