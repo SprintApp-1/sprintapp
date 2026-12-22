@@ -39,4 +39,11 @@
 
 **SQL nötig:** nein.
 
-**Status:** offen.
+## Umgesetzt (22.12.)
+- `app/src/lib/scrub.ts` (mit Test `scrub.test.ts`): Bilder pro Sekunde, Fenster des Feinreglers, Anzeige der Änderung, Lupen-Ausschnitt um die Linie.
+- `app/src/lib/camera.ts` / `recorder.ts`: während des Laufs zusätzlich ein Ausschnitt um die Ziellinie in voller Auflösung (lange Seite höchstens 640 px).
+- `app/src/views/goal.ts`: Feinregler (±1 s), ◀ ▶ halten = Zeitlupe (8 Bilder/s), „▶ ¼“ spielt in Viertel-Tempo ab, Wischen auf dem Bild (12 px = 1 Bild, nach rechts = später), Lupe per 🔍 oder Doppeltipp.
+- „Verschieben“ an jeder Zeit (und an der Staffel-Gesamtzeit) ersetzt „Hierhin“ und „Anzeigen“: die Zeit wandert beim Spulen mit, oben steht die Änderung, z. B. „(−0,03)“, mit „Fertig“ oder „Abbrechen“. −1/+1 Bild sind die Knöpfe ◀ ▶.
+- Getestet im Headless-Browser mit Testkamera. Auf echten Handys noch nicht.
+
+**Status:** erledigt (22.12.).

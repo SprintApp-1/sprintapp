@@ -3,7 +3,8 @@ import type { Frame } from './camera'
 // Nimmt einen Lauf auf: jedes Bild als kleines JPEG mit exaktem Zeitstempel (fuer den Zeitstrahl)
 // und parallel ein normales Video (zum optionalen Speichern aufs Handy).
 
-export type Shot = { t: number; url: string; w: number; h: number }
+/** crop: Ausschnitt um die Ziellinie in voller Aufloesung fuer die Lupe (Ticket 24) */
+export type Shot = { t: number; url: string; w: number; h: number; crop?: string }
 const MAX_FRAMES = 2400 // ca. 40 s bei 60 Bildern/s
 
 export class Recorder {
@@ -12,6 +13,7 @@ export class Recorder {
   private mr: MediaRecorder | null = null
   private chunks: Blob[] = []
   private canvas: OffscreenCanvas | null = null
+  private cropCanvas: OffscreenCanvas | null = null
   private stopped = false
   mime = ''
 
@@ -29,13 +31,23 @@ export class Recorder {
   }
 
   push(f: Frame) {
-    if (this.stopped || this.frames.length + this.pending.length >= MAX_FRAMES) { f.img.close(); return }
+    if (this.stopped || this.frames.length + this.pending.length >= MAX_FRAMES) { f.img.close(); f.crop?.close(); return }
     const c = (this.canvas ??= new OffscreenCanvas(f.img.width, f.img.height))
     const w = f.img.width, h = f.img.height
     c.getContext('2d')!.drawImage(f.img, 0, 0)
     f.img.close()
-    const p = c.convertToBlob({ type: 'image/jpeg', quality: 0.75 })
-      .then(b => { this.frames.push({ t: f.t, url: URL.createObjectURL(b), w, h }) })
+    const small = c.convertToBlob({ type: 'image/jpeg', quality: 0.75 })
+    let big: Promise<Blob | null> = Promise.resolve(null)
+    if (f.crop) {
+      const cw = f.crop.width, ch = f.crop.height
+      let cc = this.cropCanvas
+      if (!cc || cc.width !== cw || cc.height !== ch) cc = this.cropCanvas = new OffscreenCanvas(cw, ch)
+      cc.getContext('2d')!.drawImage(f.crop, 0, 0)
+      f.crop.close()
+      big = cc.convertToBlob({ type: 'image/jpeg', quality: 0.7 }).catch(() => null)
+    }
+    const p = Promise.all([small, big])
+      .then(([b, cb]) => { this.frames.push({ t: f.t, url: URL.createObjectURL(b), w, h, crop: cb ? URL.createObjectURL(cb) : undefined }) })
       .catch(() => {})
     this.pending.push(p)
   }
@@ -62,7 +74,7 @@ export class Recorder {
   dispose() {
     this.stopped = true
     if (this.mr && this.mr.state !== 'inactive') this.mr.stop()
-    this.frames.forEach(f => URL.revokeObjectURL(f.url))
+    this.frames.forEach(f => { URL.revokeObjectURL(f.url); if (f.crop) URL.revokeObjectURL(f.crop) })
     this.frames = []
     this.chunks = []
   }
