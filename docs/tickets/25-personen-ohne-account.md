@@ -36,4 +36,4 @@
 - Wer nicht in der Gruppe ist, sieht weder Person noch Code. Anlegen, Umbenennen oder Löschen durch ein normales Mitglied wird abgelehnt.
 - Tests: SQL lokal mit Postgres, Ansichten im Headless-Browser mit gemockten Daten ohne Konsolenfehler.
 
-**SQL nötig:** ja, `0011_guests.sql`. **Status:** umgesetzt (16.12.), wartet auf Merge.
+**SQL nötig:** ja, `0011_guests.sql`. **Status:** erledigt (gemergt mit PR 16).
