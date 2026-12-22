@@ -1,6 +1,9 @@
 // Rueckkamera am Zielgeraet. Liefert jedes Bild mit Aufnahmezeitpunkt in der Geraeteuhr.
 
-export type Frame = { t: number; img: ImageBitmap }
+import type { Crop } from './scrub'
+
+/** img: kleines Bild (Erkennung, Zeitstrahl); crop: Ausschnitt um die Ziellinie in voller Aufloesung (Lupe, Ticket 24) */
+export type Frame = { t: number; img: ImageBitmap; crop?: ImageBitmap }
 type Meta = { captureTime?: number; presentationTime: number }
 type RVFC = (cb: (now: number, meta: Meta) => void) => number
 
@@ -11,6 +14,8 @@ export class Camera {
   private handle = 0
   private grab: ((f: Frame) => void) | null = null
   fps = 0
+  /** Ausschnitt fuer die Lupe, nur waehrend eines Laufs gesetzt */
+  crop: Crop | null = null
 
   get mediaStream() { return this.stream }
 
@@ -50,8 +55,11 @@ export class Camera {
   private capture(t: number) {
     const g = this.grab
     if (!g || !this.video.videoWidth) return
-    createImageBitmap(this.video, { resizeWidth: FRAME_WIDTH, resizeQuality: 'low' })
-      .then(img => { if (this.grab) g({ t, img }); else img.close() })
+    const c = this.crop
+    const small = createImageBitmap(this.video, { resizeWidth: FRAME_WIDTH, resizeQuality: 'low' })
+    const big = c ? createImageBitmap(this.video, c.sx, c.sy, c.sw, c.sh, { resizeWidth: c.ow, resizeHeight: c.oh, resizeQuality: 'medium' }).catch(() => undefined) : Promise.resolve(undefined)
+    Promise.all([small, big])
+      .then(([img, crop]) => { if (this.grab) g({ t, img, crop }); else { img.close(); crop?.close() } })
       .catch(() => {})
   }
 
