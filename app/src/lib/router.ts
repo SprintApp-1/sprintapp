@@ -14,7 +14,20 @@ export function route(name: string, view: View, tab: string | null) {
   routes[name] = { view, tab }
 }
 
+/** Ticket 26: Frage, bevor ein Screen mit einem laufenden oder offenen Lauf verlassen wird; null = einfach gehen */
+let leave: (() => string | null) | null = null
+export function setLeave(f: (() => string | null) | null) { leave = f }
+export function mayLeave() {
+  const q = leave?.()
+  if (q && !confirm(q)) return false
+  leave = null
+  return true
+}
+window.addEventListener('beforeunload', e => { if (leave?.()) e.preventDefault() })
+let shown = ''
+
 export function go(name: string) {
+  if (name !== shown && !mayLeave()) return
   if (location.hash !== '#/' + name) location.hash = '#/' + name
   else render()
 }
@@ -24,10 +37,14 @@ export function current() {
 }
 
 function render() {
+  // Zurueck-Geste: der Screen ist schon gewechselt, bei „Abbrechen“ die Adresse zuruecksetzen
+  if (current() !== shown && !mayLeave()) { history.pushState(null, '', '#/' + shown); return }
   const wanted = routes[current()] ? current() : 'login'
   const name = guard(wanted)
   if (name !== wanted) { location.replace('#/' + name); return }
   const r = routes[name]
+  shown = name
+  leave = null
   if (cleanup) cleanup()
   const main = $('#view')
   main.innerHTML = ''

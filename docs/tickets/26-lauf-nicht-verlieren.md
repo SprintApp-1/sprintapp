@@ -23,4 +23,4 @@ Nach „Stopp“ liegen Bilder, Zeiten und zugewiesene Personen nur im Arbeitssp
 
 **Hängt zusammen mit:** Ticket 24 ändert dieselbe Datei (`goal.ts`), deshalb erst danach umsetzen.
 
-**SQL nötig:** nein. **Status:** offen.
+**SQL nötig:** nein. **Status:** erledigt (22.12.2026). Test auf echten Handys offen.

@@ -2,8 +2,8 @@ import { $, esc, num } from '../lib/dom'
 import { current, saveCurrent } from '../lib/current'
 import { fmtM } from '../lib/forms'
 import { myGroups, type Member } from '../lib/groups'
-import { saveRuns } from '../lib/stats'
-import { errorText } from '../lib/user'
+import { submit } from '../lib/offline'
+import { errorText, profile } from '../lib/user'
 
 export default function assign(el: HTMLElement) {
   const cur = current
@@ -42,7 +42,12 @@ export default function assign(el: HTMLElement) {
     btn.disabled = true
     note.textContent = 'Speichert …'
     try {
-      const n = await saveRuns(cur.id, done.map(r => ({ user_id: r.u!, time: r.t })))
+      const n = done.length
+      await submit({
+        oid: cur.id, sid: cur.id, user: profile?.id ?? '', group_id: cur.group_id, distance: cur.distance, at: new Date().toISOString(),
+        track_id: null, place: '', lat: null, lon: null, weather: null, ground: null, kind: cur.kind ?? 'sprint',
+        items: done.map(r => ({ user_id: r.u!, time: r.t }))
+      })
       const open = runs.filter(r => !r.u)
       runs.splice(0, runs.length, ...open)
       saveCurrent(cur)

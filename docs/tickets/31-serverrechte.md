@@ -19,4 +19,4 @@ Alle Migrationen 0001 bis 0011 lokal ausgeführt und mit verschiedenen Nutzern g
 - Tests mit Mitglied, Nicht-Mitglied, ehemaligem Mitglied, Nutzer ohne Profil und nicht angemeldet laufen durch.
 - Koppeln zweier Handys geht wie vorher, ein Fremder kann dem Kanal nicht beitreten.
 
-**SQL nötig:** ja, eine Migration, dazu ein Schalter in Supabase. **Status:** offen.
+**SQL nötig:** ja, eine Migration, dazu ein Schalter in Supabase. **Status:** erledigt (22.12.2026), SQL `0012_rights_save_once.sql`. Tests: `supabase/tests/run.sh`. Offen: „Allow public access“ in Supabase ausschalten, sobald alle Handys die neue Version haben, und das Koppeln auf echten Handys testen.

@@ -22,3 +22,20 @@ Die SQL-Dateien in `migrations/` werden der Reihe nach im Supabase-Dashboard unt
 | `0009_session_conditions_offline.sql` | Session mit Strecke, Wind längs der Bahn (rechnet der Server aus Wetter und Laufrichtung) und Boden; Offline-Sessions in einem Schritt hochladen, ohne doppelte Zeiten |
 | `0010_arena_view_modes_profile.sql` | Ticket 20: NLG-Arena auf die Bahn, eigener Kartenausschnitt pro Gruppe (nur Gruppen-Admins). Ticket 21: Art der Session (Sprint, Start üben, Staffel), Runden-Strecken, kein Wind ab 300 m, Staffeln mit Teilzeiten. Ticket 23: Profilbild, Name ändern |
 | `0011_guests.sql` | Ticket 25: Personen ohne Account in der Gruppe, Personen-Code zum Registrieren oder Übernehmen der Daten |
+| `0012_rights_save_once.sql` | Ticket 27: jedes Paket Zeiten wird genau einmal gespeichert. Ticket 31: Wetter und Koordinaten prüfen, Profile und Schuhe nur für Leute aus gemeinsamen Gruppen, private Verbindung zwischen Start- und Zielgerät, weniger Tabellenrechte. **Vor** dem Ausliefern der neuen App ausführen, die alte App läuft damit weiter |
+
+## Private Verbindung zwischen den Handys (Realtime)
+
+1. `0012_rights_save_once.sql` ausführen.
+2. Neue App-Version ausliefern und auf allen Handys einmal öffnen. Start- und Zielgerät brauchen dieselbe Version.
+3. Erst danach im Dashboard unter **Realtime → Settings** „Allow public access“ ausschalten. Vorher koppeln ältere App-Versionen sonst nicht mehr.
+
+## Tests
+
+`tests/run.sh` führt alle Migrationen und die Rechte-Tests (`tests/rights.sql`) auf einem lokalen Postgres aus, ohne echtes Supabase:
+
+```sh
+PGHOST=/tmp PGPORT=5432 PGUSER=postgres supabase/tests/run.sh
+```
+
+Das Skript legt die Datenbank `sprintapp_test` und die Rollen `anon`, `authenticated` und `service_role` neu an. Nur auf einem lokalen Test-Server verwenden.

@@ -7,7 +7,8 @@ import { errorText, profile } from '../lib/user'
 import { curForm, fmtM, forms } from '../lib/forms'
 import { weatherAtTime } from '../lib/weather'
 import { allArenas, groupTracks, type Arena, type Track } from '../lib/tracks'
-import { bySession, onQueue, pending, type Batch } from '../lib/offline'
+import { bySession, dropBatches, onQueue, pending, retryBatch, type Batch } from '../lib/offline'
+import { sessionLabel } from '../lib/forms'
 import { condShort, groundChips, pickGround } from '../lib/condui'
 import type { Ground } from '../lib/wind'
 import { KIND_NAMES, START_DISTS, type Kind } from '../lib/modes'
@@ -24,6 +25,21 @@ export default function hist(el: HTMLElement) {
     const names = new Map(gs.find(g => g.id === gid)?.members.map(m => [m.user_id, m.name]))
     const waiting = bySession((queued as Batch[]).filter(b => b.group_id === gid))
     const arenaName = new Map(arenas.map(a => [a.id, a.name]))
+    const members = gs.find(g => g.id === gid)?.members ?? []
+    /** Wartende Zeiten einer Session. Hat der Server ein Paket abgelehnt, kann man die Personen aendern (Ticket 27). */
+    const waitCard = (bs: Batch[]) => {
+      const b = bs[0], n = bs.reduce((a, x) => a + (x.relay ? 1 : x.items.length), 0)
+      const date = new Date(b.at).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
+      const pick = (x: Batch, i: number, u: string) => `<select class="shoe" data-b="${esc(x.bid)}" data-i="${i}" aria-label="Person" style="width:auto;flex:1">${members.some(m => m.user_id === u) ? '' : '<option value="" selected>Person wählen</option>'}${members.map(m => `<option value="${esc(m.user_id)}"${m.user_id === u ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`
+      const fix = (x: Batch) => `<div class="fix" style="margin-top:10px"><div class="muted" style="color:var(--bad)">Server lehnt ab: ${esc(errorText(x.error!))}</div>
+        ${x.relay ? `<div class="row" style="margin:6px 0"><b>Staffel</b><span class="t">${num(x.relay.total)}</span></div>${x.relay.runners.map((u, i) => `<div class="row" style="margin:6px 0"><span class="muted">${i + 1}.</span>${pick(x, i, u)}</div>`).join('')}`
+          : x.items.map((it, i) => `<div class="row" style="margin:6px 0"><span class="t" style="width:64px">${num(it.time)}</span>${pick(x, i, it.user_id)}</div>`).join('')}
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="pri" data-b="${esc(x.bid)}" data-act="retry" style="flex:2">Nochmal versuchen</button><button data-b="${esc(x.bid)}" data-act="drop" style="flex:1">Löschen</button></div>
+        <p class="note" role="status"></p></div>`
+      return `<div class="card pending"><div class="row"><b>${esc(date)}</b><span class="chip">noch nicht hochgeladen</span></div>
+        <div class="muted">${b.place ? esc(b.place) + ' · ' : ''}${n} ${b.relay ? (n === 1 ? 'Staffel' : 'Staffeln') : (n === 1 ? 'Sprint' : 'Sprints')} · ${esc(sessionLabel(b))}</div>
+        ${bs.filter(x => x.error).map(fix).join('')}</div>`
+    }
     const withRuns = sessions.map(s => ({ s, rs: runs.filter(r => r.session_id === s.id), rl: relays.filter(r => r.session_id === s.id) }))
       .filter(x => x.rs.length || x.rl.length || (isManual(x.s) && x.s.created_by === profile?.id))
     const pad = (n: number) => String(n).padStart(2, '0')
@@ -32,14 +48,7 @@ export default function hist(el: HTMLElement) {
     el.innerHTML = `
   <h1>Sessions</h1>
   <p class="sub">${withRuns.length} Sessions · ${runs.length} Sprints</p>
-  ${waiting.map(bs => {
-    const b = bs[0], n = bs.reduce((a, x) => a + x.items.length, 0)
-    const date = new Date(b.at).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
-    const err = bs.find(x => x.error)?.error
-    return `<div class="card pending"><div class="row"><b>${esc(date)}</b><span class="chip">noch nicht hochgeladen</span></div>
-      <div class="muted">${esc(b.place || 'ohne Ort')} · ${n} ${n === 1 ? 'Sprint' : 'Sprints'} · ${fmtM(b.distance)}</div>
-      ${err ? `<div class="muted" style="color:var(--bad);margin-top:6px">Server lehnt ab: ${esc(errorText(err))}</div>` : ''}</div>`
-  }).join('')}
+  <div id="wait">${waiting.map(waitCard).join('')}</div>
   <button class="full" id="pastbtn" style="margin-bottom:10px">+ Alte Session nachtragen</button>
   <form class="card" id="pastform" hidden>
    <label class="muted" for="pdate">Datum und Uhrzeit</label>
@@ -76,6 +85,23 @@ export default function hist(el: HTMLElement) {
       ${best ? `<div class="row" style="margin-top:8px"><span class="muted">Bestzeit</span><span class="t" style="color:var(--go)">${num(best.time)} ${esc(names.get(best.user_id) ?? '')}</span></div>` : '<div class="muted" style="margin-top:8px;color:var(--go)">Noch keine Zeiten eingetragen</div>'}
       <div class="muted" style="margin-top:6px;text-align:right">Zeiten ansehen und bearbeiten ›</div></div>`
   }).join('')}</div>`
+    $('#wait', el).onclick = async e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-act]')
+      const x = (queued as Batch[]).find(q => q.bid === b?.dataset.b)
+      if (!b || !x) return
+      if (b.dataset.act === 'drop') {
+        if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Wirklich?'; b.style.color = 'var(--bad)'; return }
+        await dropBatches([x.bid]); return
+      }
+      const note = b.closest('.fix')!.querySelector<HTMLElement>('.note')!
+      const us = [...el.querySelectorAll<HTMLSelectElement>(`#wait select[data-b="${x.bid}"]`)].map(s => s.value)
+      if (us.some(u => !u)) { note.textContent = 'Bitte überall eine Person wählen.'; return }
+      if (x.relay && new Set(us).size !== 4) { note.textContent = 'Bitte vier verschiedene Läufer wählen.'; return }
+      // Schuhmodelle gehoeren zur Person, darum bei einem Wechsel weglassen
+      const items = x.items.map((it, i) => us[i] === it.user_id ? it : { user_id: us[i], time: it.time })
+      note.textContent = 'Wird hochgeladen …'
+      await retryBatch({ ...x, items, ...(x.relay ? { relay: { ...x.relay, runners: us } } : {}) })
+    }
     const list = el.querySelector<HTMLElement>('#slist')!
     const open = (t: EventTarget | null) => {
       const c = (t as HTMLElement).closest<HTMLElement>('[data-s]')
@@ -145,8 +171,11 @@ export default function hist(el: HTMLElement) {
       } catch (err) { msg.textContent = errorText(err); btn.disabled = false }
     }
     // Nach dem Hochladen die Liste neu laden
-    const before = waiting.length
-    if (alive) stop = onQueue(() => { void pending(profile?.id).then(q => { if (bySession(q).length !== before) go('hist') }) })
+    const state = (q: Batch[]) => q.map(x => x.bid + (x.error ?? '')).join()
+    const before = state(queued as Batch[])
+    const check = () => { void pending(profile?.id).then(q => { if (alive && state(q) !== before) go('hist') }) }
+    // Gleich einmal pruefen: waehrend die Liste lud, kann schon etwas hochgeladen worden sein
+    if (alive) { stop = onQueue(check); check() }
   }).catch(e => { el.innerHTML = `<h1>Sessions</h1><p style="color:var(--bad)">${esc(errorText(e))}</p>` })
   return () => { alive = false; stop() }
 }

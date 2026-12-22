@@ -3,6 +3,8 @@ import { forms, curForm, fmtM, selectForm, addForm, removeForm } from '../lib/fo
 import { activeGroupId } from '../lib/groups'
 import { current, joinSession, saveCurrent, startOfflineSolo, startSession, startSolo } from '../lib/current'
 import { currentSpot, position, weatherAt, type Weather } from '../lib/weather'
+import { clockText, drafts, dropDraft, wantDraft, type Draft } from '../lib/drafts'
+import { sessionLabel } from '../lib/forms'
 import { supabase } from '../lib/supabase'
 import { go } from '../lib/router'
 import { errorText, profile } from '../lib/user'
@@ -24,6 +26,7 @@ export default function session(el: HTMLElement) {
   const when = now.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }) +
     ' · ' + now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
   el.innerHTML = `
+  <div id="drafts"></div>
   <h1>Neue Session</h1>
   <div class="seg" id="mode">${KIND_NAMES.map(([k, n]) => `<button type="button" data-k="${k}">${n}</button>`).join('')}</div>
   <div id="modebox"></div>
@@ -82,6 +85,29 @@ export default function session(el: HTMLElement) {
   let alive = true
   const wxCache = new Map<string, Promise<Weather | null>>()
   const online = () => navigator.onLine
+
+  // ---------- Ticket 26: angefangene Laeufe ----------
+  let open: Draft[] = []
+  const showDrafts = async () => {
+    open = await drafts(profile?.id)
+    if (!alive) return
+    $('#drafts', el).innerHTML = open.map(d => {
+      const day = new Date(d.at).toDateString() === now.toDateString() ? '' : new Date(d.at).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }) + ', '
+      return `<div class="card pending"><b>Ungespeicherter Lauf von ${esc(day + clockText(d.at))}</b>
+      <div class="muted">${esc(sessionLabel(d.cur))} · ${d.markers.length === 1 ? '1 Zeit' : `${d.markers.length} Zeiten`}</div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="pri" data-d="${esc(d.id)}" data-act="open" style="flex:2">Weiter</button><button data-d="${esc(d.id)}" data-act="del" style="flex:1">Verwerfen</button></div></div>`
+    }).join('')
+  }
+  $('#drafts', el).onclick = async e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-act]')
+    const d = open.find(x => x.id === b?.dataset.d)
+    if (!b || !d) return
+    if (b.dataset.act === 'open') { saveCurrent(d.cur); wantDraft(d.id); go('goal'); return }
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Wirklich?'; b.style.color = 'var(--bad)'; return }
+    await dropDraft(d.id)
+    void showDrafts()
+  }
+  void showDrafts()
 
   // ---------- Arena und Strecke ----------
   const renderArena = () => {

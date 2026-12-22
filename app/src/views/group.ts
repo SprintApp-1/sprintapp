@@ -5,6 +5,8 @@ import { go } from '../lib/router'
 import { errorText, logout, profile } from '../lib/user'
 import { distOrder } from '../lib/modes'
 import { addShoe, allShoes, KINDS, kindName, updateShoe, SHOE_SVG, type Shoe, type ShoeKind } from '../lib/shoes'
+import { bySession, pending } from '../lib/offline'
+import { drafts } from '../lib/drafts'
 import { openProfile } from './profile'
 import { relayLegs } from '../lib/modes'
 import type { RelayRow } from '../lib/stats'
@@ -74,7 +76,16 @@ export default function group(el: HTMLElement) {
     on('p-guest', () => { panel = 'guest'; msg = ''; render() })
     on('rename', () => { panel = panel === 'rename' ? 'none' : 'rename'; msg = ''; render() })
     on('cancel', () => { panel = 'none'; msg = ''; render() })
-    on('logout', async () => { await logout(); go('login') })
+    on('logout', async () => {
+      // Ticket 27: warnen, wenn auf dem Handy noch Zeiten liegen
+      const b = $('#logout', el), n = bySession(await pending(profile?.id)).length + (await drafts(profile?.id)).length
+      if (n && !b.dataset.sure) {
+        b.dataset.sure = '1'; b.style.color = 'var(--bad)'
+        b.textContent = `${n === 1 ? '1 Session oder Lauf ist' : `${n} Sessions oder Läufe sind`} noch nicht hochgeladen. Trotzdem abmelden?`
+        return
+      }
+      await logout(); go('login')
+    })
     on('leave', () => {
       if (!g) return
       const b = $('#leave', el)

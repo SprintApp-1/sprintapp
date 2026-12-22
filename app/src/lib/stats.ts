@@ -71,12 +71,6 @@ async function loadGroupData(gid: string) {
   return { sessions: (sessions ?? []).map(toSession).map(x => ({ ...x, distance: statDist(x) })), runs, relays }
 }
 
-export async function saveRuns(sid: string, items: { user_id: string; time: number; shoe_kind?: string | null; shoe_id?: string | null }[]) {
-  const { data, error } = await sb().rpc('save_runs', { sid, items })
-  if (error) throw error
-  return data as number
-}
-
 /** Session, deren Details gerade offen sind (Sessions-Liste -> Details) */
 export let openSessionId: string | null = null
 export function openSession(id: string | null) { openSessionId = id }
@@ -99,8 +93,18 @@ export async function sessionRelays(sid: string) {
   if (error) throw error
   return (data ?? []).map(toRelay)
 }
+/** Kennung fuer ein Nachtragen: gleiche Eingabe nochmal = gleiche Kennung, der Server speichert sie dann nur einmal */
+let lastAdd = { key: '', bid: '' }
+function addBid(key: string) {
+  if (lastAdd.key !== key) lastAdd = { key, bid: crypto.randomUUID() }
+  return lastAdd.bid
+}
+const added = () => { lastAdd = { key: '', bid: '' } }
+
 export async function saveRelay(sid: string, runners: string[], total: number, exchanges: number[] | null) {
-  const { error } = await sb().rpc('save_relay', { sid, rs: runners, tot: total, ex: exchanges })
+  const bid = addBid(JSON.stringify([sid, runners, total, exchanges]))
+  const { error } = await sb().rpc('save_relay', { sid, rs: runners, tot: total, ex: exchanges, bid })
+  if (!error) added()
   if (error) throw error
 }
 export async function updateRelay(rid: string, runners: string[], total: number, exchanges: number[] | null) {
@@ -121,7 +125,9 @@ export async function deleteRun(rid: string) {
   if (error) throw error
 }
 export async function addRun(sid: string, time: number, user: string, shoe: ShoePick) {
-  const { error } = await sb().rpc('add_run', { sid, new_time: time, new_user: user, new_kind: shoe.kind, new_shoe: shoe.id })
+  const bid = addBid(JSON.stringify([sid, time, user, shoe]))
+  const { error } = await sb().rpc('add_run', { sid, new_time: time, new_user: user, new_kind: shoe.kind, new_shoe: shoe.id, bid })
+  if (!error) added()
   if (error) throw error
 }
 

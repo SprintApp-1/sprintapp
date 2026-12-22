@@ -19,4 +19,4 @@
 - Netz weg beim Speichern einer Online-Session: Zeit wartet und lädt später hoch.
 - Ein abgelehntes Paket lässt sich mit anderer Person hochladen.
 
-**SQL nötig:** ja, eine Migration. **Status:** offen.
+**SQL nötig:** ja, eine Migration. **Status:** erledigt (22.12.2026), SQL `0012_rights_save_once.sql`.

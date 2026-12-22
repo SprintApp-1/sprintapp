@@ -36,6 +36,8 @@ const ERRORS: Record<string, string> = {
   track_invalid: 'Diese Strecke gehört nicht zu deiner Gruppe.',
   ground_invalid: 'Diese Bodenangabe geht nicht.',
   weather_invalid: 'Diese Wetterangaben gehen nicht.',
+  place_invalid: 'Diese Ortsangabe geht nicht.',
+  batch_invalid: 'Diese Zeiten wurden schon in einer anderen Session gespeichert.',
   offline_invalid: 'Diese Offline-Session lässt sich nicht hochladen.',
   view_invalid: 'Dieser Kartenausschnitt geht nicht.',
   kind_invalid: 'Diese Art von Session geht hier nicht.',
@@ -51,7 +53,8 @@ const ERRORS: Record<string, string> = {
 }
 export function errorText(e: unknown) {
   const msg = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : String(e)
-  return ERRORS[msg] || msg
+  if (ERRORS[msg]) return ERRORS[msg]
+  return isNetError(e) ? 'Keine Verbindung zum Server. Bitte nochmal versuchen.' : msg
 }
 
 function need() {
